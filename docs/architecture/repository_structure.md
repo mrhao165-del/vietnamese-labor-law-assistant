@@ -21,7 +21,7 @@ The installable code is isolated under `src/`, so imports exercised in tests and
 | `src/vietnamese_labor_law_assistant/mcp_clients/` | Reusable protocol clients for project-owned MCP servers. |
 | `src/vietnamese_labor_law_assistant/agent/` | Finite LangGraph orchestration, policies, typed state, safe errors, traces, and MCP client gateways. |
 | `src/vietnamese_labor_law_assistant/guardrails/` | Week 10 typed citations, canonical source registry, grounding, optional structured judge, aggregation, and fail-closed policy. |
-| `src/vietnamese_labor_law_assistant/decision_support/` | Week 2–5 case-intake vocabulary, issue registry, missing-fact/clarification/refinement contracts, `CaseAnalysisPolicy`, and deterministic `EvidencePlan`. Future decision rules belong here, while finite orchestration remains in `agent/`. |
+| `src/vietnamese_labor_law_assistant/decision_support/` | Week 2–6 case-intake vocabulary, issue registry, missing-fact/clarification/refinement contracts, `CaseAnalysisPolicy`, deterministic `EvidencePlan`, and zero-LLM version-ready `DecisionRule` / provenance / application core. |
 | `apps/` | Historical adapter convention; this directory is not present in the current tree. The implemented frontend is `frontend/`. |
 | `scripts/` | Thin operational CLIs: parse arguments, invoke the package, write artefacts, return an exit code. |
 | `tests/` | Tests mirroring production areas: `unit`, `integration`, and `end_to_end`. |
@@ -70,25 +70,26 @@ common   evaluation    common
 
 `api` is an HTTP adapter and wires services; it must not duplicate retrieval or generation algorithms. `generation` may consume retrieval contracts. `retrieval` may consume ingestion data contracts. `evaluation` may use package contracts and metrics, but benchmark artefacts remain outside the package. `common` stays small and cannot become a catch-all dependency sink.
 
-## v1.1–v1.2 decision-support boundary (Weeks 1–5 as built)
+## v1.1–v1.2 decision-support boundary (Weeks 1–6 as built)
 
 The frozen v1.0 direct path remains `AgentService -> finite LangGraph -> existing MCP capabilities
 -> guardrail`. The chat API uses the v1.1 additive outer `AssistantService` and `RequestMode`:
 `DIRECT_QA` delegates unchanged to the existing `AgentService`; `OUT_OF_SCOPE` terminates safely;
 `CASE_ANALYSIS` runs the finite acyclic `CaseGraph` (`normalize_input -> case_intake ->
 detect_missing_facts -> {build_clarification | refine_issues -> evidence_request_skeleton ->
-optional execute_evidence_plan}`), while parameterless `CaseGraph()` still fails closed as
-`CASE_ANALYSIS_NOT_READY`. The `decision_support` bounded domain capability contains Case Intake
-(`enums.py`, `models.py`, `protocols.py`, `intake.py`), `issue_registry.py`, `missing_facts.py`,
-`clarification.py`, `issues.py` (`RefinedIssue`, `EvidenceRequestSkeleton`), `issue_refinement.py`,
-`policies.py` (`CaseAnalysisPolicy`), and `evidence_plan.py` (alongside `evaluation/case_intake.py`,
-`evaluation/case_missing_facts.py`, `evaluation/case_refined_issues.py`, and
-`evaluation/case_evidence_plan.py`). `agent/case_evidence_executor.py` and `execute_batch()` in
-`agent/mcp_gateways.py` execute validated calculator-first, single-session-per-server batches via
-the existing MCP clients, while `api/dependencies.py` keeps `evidence_executor=None` pending
-Week 6–7 decision rules and Guardrail v2. `api/` maps additive optional `request_mode` and
-`case_summary` fields without changing any v1.0 `DIRECT_QA` contract; it still executes no
-decision rules, case memory, or document analysis.
+optional execute_evidence_plan -> optional apply_case_rules}`), while parameterless `CaseGraph()`
+still fails closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support` bounded domain capability
+contains Case Intake (`enums.py`, `models.py`, `protocols.py`, `intake.py`), `issue_registry.py`,
+`missing_facts.py`, `clarification.py`, `issues.py` (`RefinedIssue`, `EvidenceRequestSkeleton`),
+`issue_refinement.py`, `policies.py` (`CaseAnalysisPolicy`), `evidence_plan.py`, and Week-6
+deterministic rule engine (`rules.py`, `provenance.py`, `application.py`, `service.py`) alongside
+`evaluation/case_intake.py`, `evaluation/case_missing_facts.py`, `evaluation/case_refined_issues.py`,
+`evaluation/case_evidence_plan.py`, and `evaluation/case_decision_rules.py`.
+`agent/case_evidence_executor.py` (`execute_batch()`, `BundleCaseRuleRunner`) adapts MCP batch
+calls and forwards collected evidence into the rule service, while `api/dependencies.py` keeps
+`evidence_executor=None` and `rule_runner=None` pending Week 7 Guardrail v2. `api/` maps additive
+optional `request_mode` and `case_summary` fields without changing any v1.0 `DIRECT_QA` contract;
+it still releases no `DecisionOption`/what-if, case memory, or document analysis.
 
 `AgentIntent` remains a direct-QA tool-plan contract and `WorkflowStatus` remains an execution
 status; `CLARIFICATION_REQUIRED` is not a request mode. No decision-support MCP server is planned

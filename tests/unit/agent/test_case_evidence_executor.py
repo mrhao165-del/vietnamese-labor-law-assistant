@@ -7,7 +7,13 @@ from typing import Any
 
 import pytest
 
-from vietnamese_labor_law_assistant.agent.case_evidence_executor import CaseEvidenceExecutor
+from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
+    BundleCaseRuleRunner,
+    CaseEvidenceBundle,
+    CaseEvidenceExecutor,
+    CaseExecutionTelemetry,
+    ExecutedEvidenceItem,
+)
 from vietnamese_labor_law_assistant.agent.mcp_gateways import PlannedGatewayCall
 from vietnamese_labor_law_assistant.decision_support.enums import (
     AssertionMode,
@@ -25,6 +31,7 @@ from vietnamese_labor_law_assistant.decision_support.issues import (
     RefinedIssue,
     RefinedIssueStatus,
 )
+from vietnamese_labor_law_assistant.decision_support.missing_facts import detect_missing_facts
 from vietnamese_labor_law_assistant.decision_support.models import (
     CandidateIssue,
     CaseFact,
@@ -302,3 +309,91 @@ async def test_executor_handles_non_bool_ok_non_dict_fallback_and_phase_timestam
     assert bundle.items[1].ok is False
     assert bundle.items[1].error_code == "MCP_INVALID_RESPONSE"
     assert bundle.tool_trace[0].completed_at <= bundle.tool_trace[1].started_at
+
+
+def test_bundle_case_rule_runner_handles_missing_bundle_and_missing_meta() -> None:
+    runner = BundleCaseRuleRunner()
+    intake_indef = CaseIntakeResult(
+        facts=[
+            CaseFact(
+                fact_id="CF-1",
+                fact_key="CONTRACT_TYPE",
+                fact_type="TEXT",
+                raw_value="INDEFINITE",
+                normalized_value="INDEFINITE",
+                assertion_mode=AssertionMode.EXPLICIT,
+                verification_status=VerificationStatus.UNVERIFIED,
+                source_type=SourceType.USER_MESSAGE,
+                source_ref="user_message:runner",
+                source_span=SourceSpan(start_offset=0, end_offset=10, text="INDEFINITE"),
+            ),
+            CaseFact(
+                fact_id="CF-2",
+                fact_key="CONTRACT_START_DATE",
+                fact_type="DATE",
+                raw_value="2025-01-01",
+                normalized_value="2025-01-01",
+                assertion_mode=AssertionMode.EXPLICIT,
+                verification_status=VerificationStatus.UNVERIFIED,
+                source_type=SourceType.USER_MESSAGE,
+                source_ref="user_message:runner",
+                source_span=SourceSpan(start_offset=0, end_offset=10, text="2025-01-01"),
+            ),
+        ],
+        candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+    )
+    refined = [
+        RefinedIssue(
+            issue_code=IssueCode.CONTRACT_TERM,
+            status=RefinedIssueStatus.ACTIVE,
+            supporting_fact_ids=("CF-1", "CF-2"),
+            rationale_code="OK",
+        )
+    ]
+    missing_res = runner.evaluate(
+        intake_indef,
+        refined,
+        detect_missing_facts(intake_indef),
+        None,
+    )
+    assert missing_res.applications[0].outcome_code == "REQUIRED_EVIDENCE_NOT_RETRIEVED"
+
+    empty_plan = build_evidence_plan(intake_indef, [])
+    bundle = CaseEvidenceBundle(
+        request_id="req-meta-fill",
+        plan=empty_plan,
+        items=(
+            ExecutedEvidenceItem(
+                item_id="EVI-001",
+                issue_code=IssueCode.CONTRACT_TERM,
+                tool_name=EvidenceToolName.CALCULATE_CONTRACT_DURATION,
+                kind=EvidenceItemKind.CALCULATOR,
+                ok=True,
+                latency_ms=1.0,
+                response={
+                    "ok": True,
+                    "data": {"rule_id": "CONTRACT_ART20_1_A_INDEFINITE"},
+                    "meta": {},
+                },
+            ),
+            ExecutedEvidenceItem(
+                item_id="EVI-002",
+                issue_code=IssueCode.CONTRACT_TERM,
+                tool_name=EvidenceToolName.CALCULATE_CONTRACT_DURATION,
+                kind=EvidenceItemKind.CALCULATOR,
+                ok=True,
+                latency_ms=1.0,
+                response={"ok": True, "data": {"rule_id": "CONTRACT_ART20_1_A_INDEFINITE"}},
+            ),
+        ),
+        collected_chunk_ids=("ll_d0c5f537983c0aad635529f412e426f5",),
+        telemetry=CaseExecutionTelemetry(),
+    )
+    filled_res = runner.evaluate(
+        intake_indef,
+        refined,
+        detect_missing_facts(intake_indef),
+        bundle,
+    )
+    assert filled_res.applications[0].rule_id == "DS_ART20_1_A_INDEFINITE"
+    assert filled_res.applications[0].calculator_call_ids == ("EVI-001", "EVI-002")

@@ -63,9 +63,13 @@ _FIXED_TERM_ALIASES: frozenset[str] = frozenset(
         "hợp đồng lao động xác định thời hạn",
     }
 )
+FIXED_TERM_ALIASES = _FIXED_TERM_ALIASES
 _FIXED_12_36_ALIASES: frozenset[str] = frozenset({"fixed_term_12_to_36_months"})
+FIXED_12_36_ALIASES = _FIXED_12_36_ALIASES
 _FIXED_UNDER_12_ALIASES: frozenset[str] = frozenset({"fixed_term_under_12_months"})
+FIXED_UNDER_12_ALIASES = _FIXED_UNDER_12_ALIASES
 _INDEFINITE_FOLDED: frozenset[str] = frozenset(v.casefold() for v in INDEFINITE_CONTRACT_VALUES)
+INDEFINITE_FOLDED = _INDEFINITE_FOLDED
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MONTHS_RE = re.compile(r"^(\d{1,3})\s*tháng$", re.IGNORECASE)
 _YEARS_RE = re.compile(r"^(\d{1,2})\s*năm$", re.IGNORECASE)
@@ -303,6 +307,12 @@ def _parse_positive_months(fact: CaseFact) -> int | None:
             years = int(match_y.group(1))
             return years * 12 if years > 0 else None
     return None
+
+
+group_facts = _group_facts
+resolve_single_explicit_fact = _resolve_single_explicit_fact
+parse_positive_months = _parse_positive_months
+has_wage_delay_amount_or_duration = _has_wage_delay_amount_or_duration
 
 
 def _build_contract_duration_candidate(

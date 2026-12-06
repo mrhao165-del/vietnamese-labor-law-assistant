@@ -1,6 +1,6 @@
 # Đặc tả Kỹ thuật Giai đoạn B (`v1.2` — Tuần 5–8): Evidence Plan, Decision Rules, Guardrail v2 & Options/What-if
 
-> **Trạng thái:** Tuần 5 (`EvidencePlan`, `CaseAnalysisPolicy`, `execute_batch`, `CaseEvidenceExecutor`, evaluator & benchmark) **IMPLEMENTED (offline)**; Tuần 6–8 (`DecisionRule`, `Guardrail v2`, `Options/What-if`) đang ở trạng thái `PLANNED`.
+> **Trạng thái:** Tuần 5 (`EvidencePlan`, `CaseAnalysisPolicy`, `execute_batch`, `CaseEvidenceExecutor`) và Tuần 6 (`DecisionRule`, `provenance`, `application`, `service` với 16 `REVIEWED_ACTIVE` rules, 0 LLM calls) **IMPLEMENTED (offline)**; Tuần 7–8 (`Guardrail v2`, `Options/What-if`) đang ở trạng thái `PLANNED`.
 > **Mục tiêu phát hành `v1.2`:** Biến nhánh `CASE_ANALYSIS` từ tiếp nhận/làm rõ thành **phân tích tình huống có bằng chứng, áp dụng quy tắc deterministic version-ready, kiểm chứng đa nguồn provenance (Guardrail v2), và sinh phương án/rủi ro/what-if có điều kiện**.
 
 ---
@@ -68,7 +68,7 @@ Hiện tại trong `RetrievalMcpGateway.execute()` và `CalculatorMcpGateway.exe
 
 ---
 
-## 2. Tuần 6: Version-ready Decision Rules
+## 2. Tuần 6: Version-ready Decision Rules (`IMPLEMENTED` offline)
 
 ### 2.1 `decision_support/rules.py` — Schema `DecisionRule`
 Giữ thuần **Python / Pydantic / Enum** (không Drools, Prolog, KG reasoner), nhưng schema đã sẵn sàng cho temporal corpus ở `v2.0`:

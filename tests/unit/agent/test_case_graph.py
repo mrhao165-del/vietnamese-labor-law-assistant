@@ -547,3 +547,109 @@ async def test_case_graph_enforces_cumulative_workflow_timeout_across_stages() -
     ).run("Tôi ký hợp đồng xác định thời hạn từ 2025-01-01 đến 2026-01-01.")
     assert res.status is CaseAnalysisStatus.EVIDENCE_SKELETON_READY
     assert res.reason_code == "EVIDENCE_EXECUTION_TIMEOUT"
+
+
+@pytest.mark.asyncio
+async def test_case_graph_optional_week6_rule_runner_and_fail_closed_behavior() -> None:
+    from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
+        BundleCaseRuleRunner,
+        CaseEvidenceBundle,
+        CaseExecutionTelemetry,
+    )
+    from vietnamese_labor_law_assistant.decision_support.evidence_plan import EvidencePlan
+    from vietnamese_labor_law_assistant.decision_support.issue_registry import (
+        SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,
+    )
+    from vietnamese_labor_law_assistant.decision_support.service import DecisionSupportRuleService
+
+    async def _indefinite_extract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        return CaseIntakeResult(
+            facts=[
+                _grounded_fact(
+                    case_input.source_text,
+                    "không xác định thời hạn",
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="TEXT",
+                    normalized_value="INDEFINITE",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "2024-03-01",
+                    fact_id="CF-2",
+                    fact_key="CONTRACT_START_DATE",
+                    fact_type="DATE",
+                    normalized_value="2024-03-01",
+                    source_ref=case_input.source_ref,
+                ),
+            ],
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+        )
+
+    class _StubEvidenceRunner:
+        async def execute(self, plan: EvidencePlan, *, request_id: str) -> CaseEvidenceBundle:
+            return CaseEvidenceBundle(
+                request_id=request_id,
+                plan=plan,
+                collected_chunk_ids=(SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,),
+                telemetry=CaseExecutionTelemetry(tool_count=len(plan.items)),
+                all_required_succeeded=True,
+            )
+
+    prompt = "Tôi ký hợp đồng không xác định thời hạn từ ngày 2024-03-01."
+    runner = BundleCaseRuleRunner(DecisionSupportRuleService())
+    graph = CaseGraph(
+        extractor=_ScriptedExtractor(_indefinite_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=runner,
+    )
+    res = await graph.run(prompt)
+    assert res.status is CaseAnalysisStatus.EVIDENCE_SKELETON_READY
+    assert res.reason_code == "RULES_APPLIED_PENDING_GUARDRAIL_V2"
+    assert len(res.legal_applications) == 1
+    assert res.legal_applications[0].rule_id == "DS_ART20_1_A_INDEFINITE"
+    assert res.rule_evaluation is not None and res.rule_evaluation.llm_call_count == 0
+    assert res.telemetry is not None
+    assert res.telemetry.llm_call_count == 1
+    assert "apply_case_rules" in res.telemetry.node_timings_ms
+
+    # Failing rule runner degrades safely without leaking internal traceback details.
+    class _BoomRuleRunner:
+        def evaluate(self, intake, refined_issues, missing_report, evidence_bundle):
+            del intake, refined_issues, missing_report, evidence_bundle
+            raise RuntimeError("SECRET_RULE_INTERNAL_DETAIL")
+
+    failed_res = await CaseGraph(
+        extractor=_ScriptedExtractor(_indefinite_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=_BoomRuleRunner(),
+    ).run(prompt)
+    assert failed_res.reason_code == "RULE_APPLICATION_ERROR"
+    assert failed_res.legal_applications == ()
+    assert "SECRET_RULE_INTERNAL_DETAIL" not in failed_res.message
+
+    # Empty evidence plan (PROBATION UNSUPPORTED_SCOPE) still routes directly to apply_case_rules.
+    async def _probation_extract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        return CaseIntakeResult(
+            facts=[
+                _grounded_fact(
+                    case_input.source_text,
+                    "thử việc",
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="TEXT",
+                    normalized_value="PROBATION",
+                    source_ref=case_input.source_ref,
+                ),
+            ],
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+        )
+
+    probation_res = await CaseGraph(
+        extractor=_ScriptedExtractor(_probation_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=runner,
+    ).run("Tôi đang làm thử việc.")
+    assert probation_res.evidence_bundle is None
+    assert probation_res.legal_applications[0].outcome_code == "CONTRACT_TYPE_OUTSIDE_ART20_SCOPE"

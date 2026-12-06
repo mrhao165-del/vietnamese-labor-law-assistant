@@ -25,7 +25,7 @@
 
 ---
 
-## 2. Ảnh chụp tiến độ hiện tại (trên nền commit `6891d09` — Tuần 1–5 offline hoàn tất)
+## 2. Ảnh chụp tiến độ hiện tại (từ commit `85a584d` — Tuần 1–6 offline hoàn tất)
 
 | Giai đoạn | Release | Tuần | Tên tuần | Trạng thái | Ghi chú thực tế |
 |---|---|---|---|---|---|
@@ -34,8 +34,8 @@
 | **A** | `v1.1` | **Tuần 3** | **Issue-driven Missing Facts + Clarification** | `IMPLEMENTED` | Đã có `issue_registry.py`, `missing_facts.py`, `clarification.py`, `evaluation/case_missing_facts.py` + unit tests offline; chưa nối `CaseGraph` (Tuần 4). |
 | **A** | `v1.1` | **Tuần 4** | **Refined Issues + Release v1.1** | `CODE_DONE_LIVE_PENDING` | Đã nối `CaseGraph` v1.1, `RefinedIssue`/`issue_refinement.py`, additive API (`request_mode`/`case_summary`), Frontend Mode badge/timeout sync + tests, `evaluation/case_refined_issues.py`, draft holdout & `v1_1_release_notes.md`. Còn mở: `--live` eval & independent human review trước freeze holdout (`releases.v1_1` đã `LOCKED`). |
 | **B** | `v1.2` | **Tuần 5** | **Deterministic Evidence Plan + MCP Efficiency** | `IMPLEMENTED` *(offline)* | Đã khóa `releases.v1_2`; thêm `decision_support/{policies,evidence_plan}.py`, `execute_batch()` (`mcp_gateways.py`), `agent/case_evidence_executor.py`, nối optional runner vào `case_graph.py`, `evaluation/case_evidence_plan.py` & benchmark MCP session reuse. |
-| **B** | `v1.2` | **Tuần 6** | **Version-ready Decision Rules** | **`NEXT_UP` (`PLANNED`)** | `rules.py`, `provenance.py`, `application.py`, `service.py`. |
-| **B** | `v1.2` | Tuần 7 | Structured Application + Guardrail v2 | `PLANNED` | `ClaimKind`, `ProvenanceRef`, `ClaimVerifierRegistry`, bọc `CitationGuardrailService`. |
+| **B** | `v1.2` | **Tuần 6** | **Version-ready Decision Rules** | `IMPLEMENTED` *(offline)* | Đã có `decision_support/{rules,provenance,application,service}.py` (16 active rules + SHA-256 + `v2.0` compat, 0 LLM calls), `evaluation/case_decision_rules.py`, optional `CaseRuleRunner` trong `case_graph.py` & 24-case verifier offline. |
+| **B** | `v1.2` | **Tuần 7** | **Structured Application + Guardrail v2** | **`NEXT_UP` (`PLANNED`)** | `ClaimKind`, `ProvenanceRef`, `ClaimVerifierRegistry`, bọc `CitationGuardrailService` + ADR `adr_guardrail_v2_provenance.md`. |
 | **B** | `v1.2` | Tuần 8 | Options / Risks / What-if + Release v1.2 | `PLANNED` | `options.py`, `what_if.py`, UI panels, freeze v1.2 evidence. |
 | **C** | `v1.3` | Tuần 9 | Migration Foundation + Structured Case Memory | `PLANNED` | SQLAlchemy 2.0 Core + Alembic, `case_id` độc lập, append-only fact revisions. |
 | **C** | `v1.3` | Tuần 10 | Legal Timeline | `PLANNED` | `timeline.py`, `DatePrecision`, chặn ngày mơ hồ vào calculator. |

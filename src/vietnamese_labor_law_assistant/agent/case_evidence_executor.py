@@ -6,24 +6,33 @@ import asyncio
 import copy
 import time
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Protocol, runtime_checkable
 
 import structlog
 from pydantic import BaseModel, ConfigDict, Field
 
+from vietnamese_labor_law_assistant.decision_support.application import (
+    CalculatorOutputRecord,
+    CaseRuleEvaluationResult,
+    parse_calculator_outputs,
+)
 from vietnamese_labor_law_assistant.decision_support.evidence_plan import (
     EvidenceItemKind,
     EvidencePlan,
     EvidencePlanItem,
     validate_evidence_plan,
 )
-from vietnamese_labor_law_assistant.decision_support.issues import IssueCode
+from vietnamese_labor_law_assistant.decision_support.issues import IssueCode, RefinedIssue
+from vietnamese_labor_law_assistant.decision_support.missing_facts import MissingFactReport
+from vietnamese_labor_law_assistant.decision_support.models import CaseIntakeResult
 from vietnamese_labor_law_assistant.decision_support.policies import (
     RETRIEVAL_TOOL_NAMES,
     CaseAnalysisPolicy,
     EvidenceToolName,
 )
+from vietnamese_labor_law_assistant.decision_support.provenance import ProvisionVersionSnapshot
+from vietnamese_labor_law_assistant.decision_support.service import DecisionSupportRuleService
 
 from .enums import ToolName
 from .mcp_gateways import PlannedGatewayCall
@@ -464,4 +473,51 @@ class CaseEvidenceExecutor:
             telemetry=telemetry,
             all_required_succeeded=not failed_required_ids,
             failed_required_item_ids=tuple(failed_required_ids),
+        )
+
+
+class BundleCaseRuleRunner:
+    """Thin adapter connecting CaseEvidenceBundle outputs to DecisionSupportRuleService."""
+
+    def __init__(self, rule_service: DecisionSupportRuleService | None = None) -> None:
+        self.rule_service = DecisionSupportRuleService() if rule_service is None else rule_service
+
+    def evaluate(
+        self,
+        intake: CaseIntakeResult,
+        refined_issues: Sequence[RefinedIssue],
+        missing_report: MissingFactReport,
+        evidence_bundle: CaseEvidenceBundle | None,
+        *,
+        as_of_date: date | None = None,
+        provision_versions: Sequence[ProvisionVersionSnapshot] | None = None,
+    ) -> CaseRuleEvaluationResult:
+        """Translate executed evidence bundle into CalculatorOutputRecords and evaluate rules."""
+        calc_outputs: tuple[CalculatorOutputRecord, ...] = ()
+        retrieved: tuple[str, ...] = ()
+        if evidence_bundle is not None:
+            calc_items = [
+                item for item in evidence_bundle.items if item.kind is EvidenceItemKind.CALCULATOR
+            ]
+            envelopes: list[dict[str, Any]] = []
+            call_ids: list[str] = []
+            for item in calc_items:
+                env = copy.deepcopy(item.response)
+                meta = env.get("meta")
+                if not isinstance(meta, dict):
+                    env["meta"] = {"tool": item.tool_name.value}
+                elif not meta.get("tool"):
+                    meta["tool"] = item.tool_name.value
+                envelopes.append(env)
+                call_ids.append(item.item_id)
+            calc_outputs = parse_calculator_outputs(envelopes, call_ids=call_ids)
+            retrieved = evidence_bundle.collected_chunk_ids
+        return self.rule_service.evaluate_case(
+            intake,
+            refined_issues,
+            missing_fact_report=missing_report,
+            calculator_outputs=calc_outputs,
+            retrieved_evidence=retrieved,
+            as_of_date=as_of_date,
+            provision_versions=provision_versions,
         )

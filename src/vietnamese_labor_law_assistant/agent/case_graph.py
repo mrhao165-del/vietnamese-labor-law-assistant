@@ -1,10 +1,11 @@
-"""Finite, fail-closed Week 4–5 case-analysis LangGraph orchestration boundary."""
+"""Finite, fail-closed Week 4–6 case-analysis LangGraph orchestration boundary."""
 
 from __future__ import annotations
 
 import asyncio
 import time
 import uuid
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Literal, Protocol, TypedDict
 
@@ -12,6 +13,10 @@ import structlog
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from vietnamese_labor_law_assistant.decision_support.application import (
+    CaseRuleEvaluationResult,
+    LegalApplication,
+)
 from vietnamese_labor_law_assistant.decision_support.clarification import (
     ClarificationPlan,
     build_clarification_plan,
@@ -83,8 +88,20 @@ class CaseEvidenceRunner(Protocol):
     ) -> CaseEvidenceBundle: ...
 
 
+class CaseRuleRunner(Protocol):
+    """Port applying deterministic case rules over refined issues and collected evidence."""
+
+    def evaluate(
+        self,
+        intake: CaseIntakeResult,
+        refined_issues: Sequence[RefinedIssue],
+        missing_report: MissingFactReport,
+        evidence_bundle: CaseEvidenceBundle | None,
+    ) -> CaseRuleEvaluationResult: ...
+
+
 class CaseAnalysisStatus(StrEnum):
-    """Finite terminal outcomes for Week 4–5 case-analysis orchestration."""
+    """Finite terminal outcomes for Week 4–6 case-analysis orchestration."""
 
     CASE_ANALYSIS_NOT_READY = "CASE_ANALYSIS_NOT_READY"
     CASE_INTAKE_FAILED = "CASE_INTAKE_FAILED"
@@ -110,6 +127,8 @@ class CaseAnalysisResult(BaseModel):
     evidence_skeleton: EvidenceRequestSkeleton | None = None
     evidence_plan: EvidencePlan | None = None
     evidence_bundle: CaseEvidenceBundle | None = None
+    legal_applications: tuple[LegalApplication, ...] = ()
+    rule_evaluation: CaseRuleEvaluationResult | None = None
     telemetry: CaseExecutionTelemetry | None = None
 
     @model_validator(mode="after")
@@ -121,7 +140,7 @@ class CaseAnalysisResult(BaseModel):
 
 
 class CaseAnalysisState(TypedDict, total=False):
-    """Finite acyclic state carried across the Week 4–5 case-analysis LangGraph pipeline."""
+    """Finite acyclic state carried across the Week 4–6 case-analysis LangGraph pipeline."""
 
     request_id: str
     question: str
@@ -139,6 +158,8 @@ class CaseAnalysisState(TypedDict, total=False):
     evidence_skeleton: EvidenceRequestSkeleton | None
     evidence_plan: EvidencePlan | None
     evidence_bundle: CaseEvidenceBundle | None
+    legal_applications: list[LegalApplication]
+    rule_evaluation: CaseRuleEvaluationResult | None
     workflow_started: float
     node_timings_ms: dict[str, float]
     llm_call_count: int
@@ -166,11 +187,12 @@ def build_case_graph(
     *,
     policy: CaseAnalysisPolicy | None = None,
     evidence_executor: CaseEvidenceRunner | None = None,
+    rule_runner: CaseRuleRunner | None = None,
     workflow_timeout_seconds: float | None = None,
     max_input_length: int | None = None,
     max_questions_per_round: int | None = None,
 ) -> StateGraph[CaseAnalysisState]:
-    """Build the finite acyclic Week 4–5 case-analysis LangGraph workflow."""
+    """Build the finite acyclic Week 4–6 case-analysis LangGraph workflow."""
     active_registry = default_issue_registry() if registry is None else registry
     active_policy = CaseAnalysisPolicy() if policy is None else policy
     effective_max_input = (
@@ -483,7 +505,9 @@ def build_case_graph(
                 "node_timings_ms": timings,
             }
         next_step = (
-            "execute_evidence" if evidence_executor is not None and evidence_plan.items else "done"
+            "execute_evidence"
+            if evidence_executor is not None and evidence_plan.items
+            else ("apply_rules" if rule_runner is not None else "done")
         )
         return {
             "status": CaseAnalysisStatus.EVIDENCE_SKELETON_READY.value,
@@ -497,10 +521,74 @@ def build_case_graph(
 
     def route_after_skeleton(
         state: CaseAnalysisState,
-    ) -> Literal["execute_evidence_plan", "__end__"]:
-        if state.get("outcome") == "execute_evidence":
+    ) -> Literal["execute_evidence_plan", "apply_case_rules", "__end__"]:
+        outcome = state.get("outcome")
+        if outcome == "execute_evidence":
             return "execute_evidence_plan"
+        if outcome == "apply_rules":
+            return "apply_case_rules"
         return "__end__"
+
+    def route_after_evidence(
+        state: CaseAnalysisState,
+    ) -> Literal["apply_case_rules", "__end__"]:
+        if rule_runner is not None and state.get("evidence_bundle") is not None:
+            return "apply_case_rules"
+        return "__end__"
+
+    async def apply_case_rules_node(state: CaseAnalysisState) -> dict[str, object]:
+        assert rule_runner is not None
+        started = time.perf_counter()
+        intake = state.get("intake_result")
+        report = state.get("missing_report")
+        refined = state.get("refined_issues", [])
+        bundle = state.get("evidence_bundle")
+
+        def _updated_telemetry(
+            timings: dict[str, float],
+        ) -> CaseExecutionTelemetry:
+            existing_tel = state.get("telemetry")
+            if existing_tel is not None:
+                return existing_tel.model_copy(
+                    update={
+                        "node_timings_ms": timings,
+                        "llm_call_count": int(state.get("llm_call_count", 0)),
+                    }
+                )
+            return CaseExecutionTelemetry(
+                node_timings_ms=timings,
+                llm_call_count=int(state.get("llm_call_count", 0)),
+            )
+
+        if intake is None or report is None:
+            timings = _updated_timings(state, "apply_case_rules", started)
+            return {
+                "reason_code": "RULE_APPLICATION_ERROR",
+                "telemetry": _updated_telemetry(timings),
+                "node_timings_ms": timings,
+            }
+        try:
+            eval_result = rule_runner.evaluate(intake, refined, report, bundle)
+        except Exception as exc:
+            logger.warning(
+                "case_graph_rule_application_failed",
+                reason_code="ERROR",
+                exception_type=type(exc).__name__,
+            )
+            timings = _updated_timings(state, "apply_case_rules", started)
+            return {
+                "reason_code": "RULE_APPLICATION_ERROR",
+                "telemetry": _updated_telemetry(timings),
+                "node_timings_ms": timings,
+            }
+        timings = _updated_timings(state, "apply_case_rules", started)
+        return {
+            "legal_applications": list(eval_result.applications),
+            "rule_evaluation": eval_result,
+            "telemetry": _updated_telemetry(timings),
+            "reason_code": "RULES_APPLIED_PENDING_GUARDRAIL_V2",
+            "node_timings_ms": timings,
+        }
 
     async def execute_evidence_plan_node(state: CaseAnalysisState) -> dict[str, object]:
         assert evidence_executor is not None
@@ -574,6 +662,7 @@ def build_case_graph(
     graph.add_node("refine_issues", refine_issues_node)
     graph.add_node("evidence_request_skeleton", evidence_request_skeleton_node)
     graph.add_node("execute_evidence_plan", execute_evidence_plan_node)
+    graph.add_node("apply_case_rules", apply_case_rules_node)
 
     graph.add_edge(START, "normalize_input")
     graph.add_conditional_edges(
@@ -613,15 +702,24 @@ def build_case_graph(
         route_after_skeleton,
         {
             "execute_evidence_plan": "execute_evidence_plan",
+            "apply_case_rules": "apply_case_rules",
             "__end__": END,
         },
     )
-    graph.add_edge("execute_evidence_plan", END)
+    graph.add_conditional_edges(
+        "execute_evidence_plan",
+        route_after_evidence,
+        {
+            "apply_case_rules": "apply_case_rules",
+            "__end__": END,
+        },
+    )
+    graph.add_edge("apply_case_rules", END)
     return graph
 
 
 class CaseGraph:
-    """Finite orchestration over bounded Week 2–5 case-intake, refinement, and plan stages."""
+    """Finite orchestration over bounded Week 2–6 intake, plan, and rule stages."""
 
     def __init__(
         self,
@@ -630,6 +728,7 @@ class CaseGraph:
         *,
         policy: CaseAnalysisPolicy | None = None,
         evidence_executor: CaseEvidenceRunner | None = None,
+        rule_runner: CaseRuleRunner | None = None,
         workflow_timeout_seconds: float | None = None,
         max_input_length: int | None = None,
         max_questions_per_round: int | None = None,
@@ -638,11 +737,13 @@ class CaseGraph:
         self.registry = default_issue_registry() if registry is None else registry
         self.policy = CaseAnalysisPolicy() if policy is None else policy
         self.evidence_executor = evidence_executor
+        self.rule_runner = rule_runner
         self.graph = build_case_graph(
             extractor=extractor,
             registry=self.registry,
             policy=self.policy,
             evidence_executor=evidence_executor,
+            rule_runner=rule_runner,
             workflow_timeout_seconds=workflow_timeout_seconds,
             max_input_length=max_input_length,
             max_questions_per_round=max_questions_per_round,
@@ -692,5 +793,7 @@ class CaseGraph:
             evidence_skeleton=completed.get("evidence_skeleton"),
             evidence_plan=completed.get("evidence_plan"),
             evidence_bundle=completed.get("evidence_bundle"),
+            legal_applications=tuple(completed.get("legal_applications", ())),
+            rule_evaluation=completed.get("rule_evaluation"),
             telemetry=telemetry,
         )
