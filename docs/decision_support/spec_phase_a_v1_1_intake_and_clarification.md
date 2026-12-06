@@ -52,7 +52,7 @@
 
 ---
 
-## 3. Tuần 3 (`PLANNED` — NEXT UP): Issue-driven Missing Facts + Clarification
+## 3. Tuần 3 (`IMPLEMENTED`): Issue-driven Missing Facts + Clarification
 
 > **Nguyên tắc bắt buộc:** `MissingFactDetector` **chỉ** chạy sau khi `CaseIntakeResult` đã cung cấp `candidate_issues`. Required facts phải đọc từ `IssueRegistry`, **không** hard-code rải rác trong `agent/` hay `intake.py`.
 
@@ -222,7 +222,7 @@ def build_clarification_plan(
 
 ---
 
-## 4. Tuần 4 (`PLANNED`): Refined Issues, Nối `CaseGraph` v1.1 & Release `v1.1`
+## 4. Tuần 4 (`CODE_DONE_LIVE_PENDING`): Refined Issues, Nối `CaseGraph` v1.1 & Release `v1.1`
 
 ### 4.1 Mở rộng `decision_support/issues.py`
 

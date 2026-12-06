@@ -27,8 +27,8 @@ class CaseIntakeEvaluationCase(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    case_id: str = Field(pattern=r"^dsi-dev-\d{3}$")
-    dataset_version: str = Field(pattern=r"^v1_1_dev$")
+    case_id: str = Field(pattern=r"^dsi-(?:dev|holdout(?:_draft)?)-\d{3}$")
+    dataset_version: str = Field(pattern=r"^v1_1_(?:dev|holdout(?:_draft)?)$")
     source_text: str = Field(min_length=1, max_length=16000)
     source_ref: str = Field(pattern=r"^user_message:[A-Za-z0-9_-]{1,80}$")
     expected_result: CaseIntakeResult
@@ -103,7 +103,7 @@ FactSignature = tuple[str, str, str]
 
 
 def load_case_intake_evaluation_cases(path: Path) -> list[CaseIntakeEvaluationCase]:
-    """Load and validate the unfrozen Week-2 development dataset."""
+    """Load and validate a v1.1 Case Intake evaluation dataset."""
 
     cases = [
         CaseIntakeEvaluationCase.model_validate_json(line)

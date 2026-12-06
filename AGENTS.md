@@ -6,7 +6,7 @@ The project has completed the Week 6 retrieval engine, Week 7 MCP Legal Retrieva
 
 ## 2. Repository architecture
 
-Production code lives only in `src/vietnamese_labor_law_assistant/`, the primary import package. Its bounded areas are `api`, `common`, `ingestion`, `retrieval`, `generation`, `evaluation`, `calculator`, `agent`, `guardrails`, `mcp_servers`, and `mcp_clients`. The planned v1.1 `decision_support` bounded area owns case-analysis domain capability when introduced; see `docs/architecture/adr_decision_support_boundary.md`. `apps/` and `scripts/` are adapters or entrypoints; MCP adapters may only adapt and call core services, never host business logic.
+Production code lives only in `src/vietnamese_labor_law_assistant/`, the primary import package. Its bounded areas are `api`, `common`, `ingestion`, `retrieval`, `generation`, `evaluation`, `calculator`, `agent`, `guardrails`, `mcp_servers`, `mcp_clients`, and `decision_support`. Through Week 4 (`v1.1` offline-verified), `decision_support` owns user-message Case Intake, `IssueRegistry`, `MissingFactDetector`, `clarification`, and `RefinedIssue`/`EvidenceRequestSkeleton` refinement; `agent/case_graph.py` orchestrates them finitely with no MCP capability calls or substantive rulings (`docs/architecture/adr_decision_support_boundary.md`). `apps/` and `scripts/` are adapters or entrypoints; MCP adapters may only adapt and call core services, never host business logic.
 
 ## 3. File placement rules
 

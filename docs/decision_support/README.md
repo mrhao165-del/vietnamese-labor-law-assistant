@@ -16,7 +16,7 @@
 | [rules_and_governance.md](rules_and_governance.md) | Quy tắc bất biến, phân tách `RequestMode`/`AgentIntent`/`WorkflowStatus`, ma trận phụ thuộc bounded area, trust boundaries, bảo mật và Definition of Done | Toàn dự án |
 | [acceptance_thresholds.md](acceptance_thresholds.md) | Danh mục công thức metric và bảng đăng ký ngưỡng chấp nhận (*pre-registered thresholds*) phân biệt `LOCKED` vs `DRAFT_PENDING_OWNER_SIGNOFF` | `v1.1`, `v1.2`, `v1.3`, `v2.0` |
 | [thresholds_registry.json](thresholds_registry.json) | Bản đăng ký ngưỡng chấp nhận dạng JSON machine-readable để evaluation scripts nạp và kiểm tra tự động | `v1.1` → `v2.0` |
-| [spec_phase_a_v1_1_intake_and_clarification.md](spec_phase_a_v1_1_intake_and_clarification.md) | Đặc tả chi tiết Giai đoạn A: outer routing, Case Intake (as-built), **IssueRegistry + MissingFactDetector + Clarification (Tuần 3 — sẵn sàng code ngay)**, Refined Issues & nối `CaseGraph` | Tuần 1–4 (`v1.1`) |
+| [spec_phase_a_v1_1_intake_and_clarification.md](spec_phase_a_v1_1_intake_and_clarification.md) | Đặc tả chi tiết Giai đoạn A: outer routing, Case Intake, IssueRegistry + MissingFactDetector + Clarification, Refined Issues & nối `CaseGraph` (Tuần 3–4: code & offline tests hoàn tất) | Tuần 1–4 (`v1.1`) |
 | [spec_phase_b_v1_2_rules_and_guardrail_v2.md](spec_phase_b_v1_2_rules_and_guardrail_v2.md) | Đặc tả chi tiết Giai đoạn B: `EvidencePlan`, `CaseAnalysisPolicy`, tối ưu MCP, version-ready `DecisionRule`, **Guardrail v2 (`ClaimVerifierRegistry` + `ProvenanceRef`)**, Options/Risks/What-if | Tuần 5–8 (`v1.2`) |
 | [spec_phase_c_v1_3_memory_timeline_documents.md](spec_phase_c_v1_3_memory_timeline_documents.md) | Đặc tả chi tiết Giai đoạn C: SQLAlchemy Core + Alembic migrations, Structured Case Memory, Legal Timeline, Secure Document Analysis (`document_analysis/`), Contract Analysis & mở rộng calculator | Tuần 9–12 (`v1.3`) |
 | [spec_phase_d_v2_0_temporal_corpus_and_hardening.md](spec_phase_d_v2_0_temporal_corpus_and_hardening.md) | Đặc tả chi tiết Giai đoạn D: Legal Corpus Identity v2 (5 thực thể, version-specific `chunk_id`), Temporal Retrieval & `SourceResolver`, `RuleResolver`, Production Hardening, MCP Spike & Release `v2.0` | Tuần 13–16 (`v2.0`) |
@@ -25,15 +25,15 @@
 
 ---
 
-## 2. Ảnh chụp tiến độ hiện tại (tại commit `82963b9`)
+## 2. Ảnh chụp tiến độ hiện tại (trên nền commit `ec2e56e` / `82963b9` — Tuần 1–4 offline hoàn tất)
 
 | Giai đoạn | Release | Tuần | Tên tuần | Trạng thái | Ghi chú thực tế |
 |---|---|---|---|---|---|
 | **A** | `v1.1` | Tuần 1 | Freeze v1.0 + Architecture Contract | `IMPLEMENTED` | `RequestMode`, `AssistantService`, `CaseGraph` skeleton, ADR và regression baseline đã commit & nối vào `POST /api/v1/chat`. |
 | **A** | `v1.1` | Tuần 2 | Case Intake: Facts + Preliminary Issues | `CODE_DONE_LIVE_PENDING` | Đã có `decision_support/{enums,issues,models,protocols,intake}.py`, `evaluation/case_intake.py`, `case_intake_dev.jsonl` (10 cases). Còn `LIVE_EVAL_NOT_RUN` & `PENDING_HUMAN_REVIEW`. |
 | **A** | `v1.1` | **Tuần 3** | **Issue-driven Missing Facts + Clarification** | `IMPLEMENTED` | Đã có `issue_registry.py`, `missing_facts.py`, `clarification.py`, `evaluation/case_missing_facts.py` + unit tests offline; chưa nối `CaseGraph` (Tuần 4). |
-| **A** | `v1.1` | **Tuần 4** | **Refined Issues + Release v1.1** | **`NEXT_UP` (`PLANNED`)** | Nối `CaseGraph` v1.1, `RefinedIssue`, Frontend Mode badge, browser tests, freeze dataset v1.1 (`releases.v1_1` đã `LOCKED`). |
-| **B** | `v1.2` | Tuần 5 | Deterministic Evidence Plan + MCP Efficiency | `PLANNED` | `evidence_plan.py`, `policies.py` (`CaseAnalysisPolicy`), session reuse benchmark. |
+| **A** | `v1.1` | **Tuần 4** | **Refined Issues + Release v1.1** | `CODE_DONE_LIVE_PENDING` | Đã nối `CaseGraph` v1.1, `RefinedIssue`/`issue_refinement.py`, additive API (`request_mode`/`case_summary`), Frontend Mode badge/timeout sync + tests, `evaluation/case_refined_issues.py`, draft holdout & `v1_1_release_notes.md`. Còn mở: `--live` eval & independent human review trước freeze holdout (`releases.v1_1` đã `LOCKED`). |
+| **B** | `v1.2` | **Tuần 5** | **Deterministic Evidence Plan + MCP Efficiency** | **`NEXT_UP` (`PLANNED`)** | `evidence_plan.py`, `policies.py` (`CaseAnalysisPolicy`), session reuse benchmark. |
 | **B** | `v1.2` | Tuần 6 | Version-ready Decision Rules | `PLANNED` | `rules.py`, `provenance.py`, `application.py`, `service.py`. |
 | **B** | `v1.2` | Tuần 7 | Structured Application + Guardrail v2 | `PLANNED` | `ClaimKind`, `ProvenanceRef`, `ClaimVerifierRegistry`, bọc `CitationGuardrailService`. |
 | **B** | `v1.2` | Tuần 8 | Options / Risks / What-if + Release v1.2 | `PLANNED` | `options.py`, `what_if.py`, UI panels, freeze v1.2 evidence. |

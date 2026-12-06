@@ -2,15 +2,30 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import Any
 
+from vietnamese_labor_law_assistant.agent.case_graph import CaseAnalysisResult
 from vietnamese_labor_law_assistant.agent.models import AgentResult
 from vietnamese_labor_law_assistant.guardrails.source_registry import CanonicalSourceRegistry
 
-from .chat_models import CitationResponse, ToolTraceResponse, VerificationResponse
+from .chat_models import (
+    CaseFactSummaryResponse,
+    CaseSummaryResponse,
+    CitationResponse,
+    MissingFactSummaryResponse,
+    PlannedEvidenceSummaryResponse,
+    RefinedIssueSummaryResponse,
+    ToolTraceResponse,
+    VerificationResponse,
+)
 
 _INTERNAL_INSUFFICIENT_CODE = "INSUFFICIENT_VERIFIED_EVIDENCE"
 _INSUFFICIENT_USER_MESSAGE = "Chưa đủ căn cứ pháp lý đã kiểm chứng để trả lời an toàn."
+_CASE_INTAKE_UNAVAILABLE_MESSAGE = (
+    "Không thể trích xuất dữ kiện tình huống một cách an toàn lúc này; "
+    "vui lòng thử lại hoặc đặt câu hỏi theo Điều/Khoản cụ thể."
+)
 _SAFE_FAILURE_MESSAGES = {
     "CLARIFICATION_REQUIRED": ("Cần thêm thông tin cụ thể trước khi có thể trả lời chính xác."),
     "ARTICLE_NOT_FOUND": "Không tìm thấy điều luật được yêu cầu trong bộ dữ liệu hiện tại.",
@@ -18,6 +33,19 @@ _SAFE_FAILURE_MESSAGES = {
     "UNSUPPORTED": "Câu trả lời chưa có đủ bằng chứng để xác minh.",
     "OUT_OF_SCOPE": "Yêu cầu nằm ngoài phạm vi Bộ luật Lao động được hệ thống hỗ trợ.",
     "OUTPUT_INVALID": "Không thể hoàn tất yêu cầu một cách an toàn.",
+    "CASE_ANALYSIS_NOT_READY": (
+        "Chức năng phân tích vụ việc chưa được kích hoạt; hệ thống không đưa ra kết luận pháp lý."
+    ),
+    "CASE_INTAKE_PROVIDER_UNAVAILABLE": _CASE_INTAKE_UNAVAILABLE_MESSAGE,
+    "CASE_INTAKE_TIMEOUT": (
+        "Quá trình phân tích dữ kiện vượt quá thời gian cho phép; hệ thống dừng an toàn."
+    ),
+    "CASE_INTAKE_SCHEMA_INVALID": _CASE_INTAKE_UNAVAILABLE_MESSAGE,
+    "CASE_INTAKE_SOURCE_INVALID": _CASE_INTAKE_UNAVAILABLE_MESSAGE,
+    "CASE_INTAKE_EMPTY_OUTPUT": _CASE_INTAKE_UNAVAILABLE_MESSAGE,
+    "CASE_INTAKE_PROVIDER_ERROR": _CASE_INTAKE_UNAVAILABLE_MESSAGE,
+    "CASE_INTAKE_UNEXPECTED_ERROR": _CASE_INTAKE_UNAVAILABLE_MESSAGE,
+    "CASE_INTAKE_INVALID_INPUT": "Nội dung đầu vào chưa hợp lệ để trích xuất tình huống.",
 }
 
 
@@ -145,3 +173,111 @@ def public_message_content(content: str, metadata: dict[str, Any] | None = None)
         safe_metadata.get("verification"),
         safe_metadata.get("final_status"),
     )
+
+
+def case_summary_for(case_result: CaseAnalysisResult | None) -> CaseSummaryResponse | None:
+    """Convert an internal CaseAnalysisResult into a sanitized browser summary."""
+    if case_result is None:
+        return None
+
+    known_facts = [
+        CaseFactSummaryResponse(
+            fact_id=fact.fact_id,
+            fact_key=fact.fact_key,
+            fact_type=fact.fact_type,
+            raw_value=fact.raw_value[:300],
+            normalized_value=(
+                fact.normalized_value[:300]
+                if isinstance(fact.normalized_value, str)
+                else fact.normalized_value
+            ),
+            assertion_mode=fact.assertion_mode.value,
+            verification_status=fact.verification_status.value,
+        )
+        for fact in case_result.facts
+    ]
+    candidate_issues = [item.issue_code.value for item in case_result.candidate_issues]
+    missing_facts = [
+        MissingFactSummaryResponse(
+            issue_code=item.issue_code.value,
+            fact_key=item.fact_key,
+            criticality=item.criticality.value,
+            reason=item.reason.value,
+        )
+        for item in case_result.missing_facts
+    ]
+    refined_issues = [
+        RefinedIssueSummaryResponse(
+            issue_code=item.issue_code.value,
+            status=item.status.value,
+            supporting_fact_ids=list(item.supporting_fact_ids),
+            missing_fact_keys=list(item.missing_fact_keys),
+            rationale_code=item.rationale_code[:80],
+        )
+        for item in case_result.refined_issues
+    ]
+    plan = case_result.clarification_plan
+    fields_needed = list(plan.fields_needed) if plan is not None else []
+    clarification_questions = (
+        [question.question_vi[:300] for question in plan.questions] if plan is not None else []
+    )
+    skeleton = case_result.evidence_skeleton
+    planned_evidence = (
+        [
+            PlannedEvidenceSummaryResponse(
+                evidence_id=ev.evidence_id,
+                issue_code=ev.issue_code.value,
+                article_number=ev.article_number,
+                clause_number=ev.clause_number,
+                required=ev.required,
+                description_vi=ev.description_vi[:300],
+            )
+            for ev in skeleton.evidence_items
+        ]
+        if skeleton is not None
+        else []
+    )
+    planned_calculators = (
+        [calc.tool_name for calc in skeleton.calculator_items] if skeleton is not None else []
+    )
+    scope_caveats = [c[:300] for c in skeleton.scope_caveats] if skeleton is not None else []
+
+    return CaseSummaryResponse(
+        status=case_result.status.value,
+        reason_code=case_result.reason_code[:80],
+        known_facts=known_facts,
+        candidate_issues=candidate_issues,
+        missing_facts=missing_facts,
+        refined_issues=refined_issues,
+        fields_needed=fields_needed,
+        clarification_questions=clarification_questions,
+        planned_evidence=planned_evidence,
+        planned_calculators=planned_calculators,
+        scope_caveats=scope_caveats,
+    )
+
+
+def previously_asked_fact_keys_from_messages(
+    messages: Sequence[Mapping[str, Any]],
+) -> frozenset[str]:
+    """Collect fact keys asked in the trailing consecutive case-clarification turns."""
+    asked: set[str] = set()
+    for row in reversed(messages):
+        if row.get("role") != "assistant":
+            continue
+        metadata = row.get("metadata")
+        if not isinstance(metadata, Mapping):
+            break
+        if (
+            metadata.get("route") != "CASE_ANALYSIS"
+            or metadata.get("final_status") != "CLARIFICATION_REQUIRED"
+        ):
+            break
+        summary = metadata.get("case_summary")
+        if isinstance(summary, Mapping):
+            raw_fields = summary.get("fields_needed", [])
+            if isinstance(raw_fields, Sequence) and not isinstance(raw_fields, (str, bytes)):
+                for item in raw_fields:
+                    if isinstance(item, str) and item.strip():
+                        asked.add(item.strip())
+    return frozenset(asked)

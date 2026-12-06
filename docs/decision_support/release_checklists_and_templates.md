@@ -25,11 +25,11 @@
 
 ### 2.1 Release `v1.1` (Cuối Tuần 4 — Giai đoạn A)
 - [x] **Threshold Sign-off:** Chủ dự án đã duyệt & khóa `releases.v1_1` trong [thresholds_registry.json](thresholds_registry.json) **trước** khi chạy holdout.
-- [ ] **v1.0 Regression:** `220/220` direct article lookup, `DIRECT_QA` routes, combined calculator→retrieval, clarification, Week 9 (40 cases), Week 10 (40 cases), locked `R2_H2_C10_O5_L512_B1` đều PASS.
-- [ ] **Backend v1.1:** `CaseGraph` nối hoàn chỉnh `intake -> missing_facts -> {clarification | refine_issues -> evidence_request_skeleton}` (hữu hạn, fail-closed, chưa phát hành recommendation mạnh).
-- [ ] **Metrics v1.1:** Đạt mọi ngưỡng `overall_fact_f1`, `critical_field_recall`, `date/money_exact_match`, `source_span_accuracy`, `hallucinated_fact_rate`, `candidate_issue_macro_f1`, `critical_issue_recall`, `missing_fact_precision/recall`, `duplicate_question_rate`, `refined_issue_macro_f1`, và **`critical_fact_leakage == 0`**.
-- [ ] **Frontend v1.1:** Có Mode badge tự động (*Tra cứu điều luật / Phân tích tình huống*), hiển thị known/missing facts, `Route` có `'CASE_ANALYSIS'`, `timeoutMs` đồng bộ, browser tests PASS (`typecheck`, `lint`, `build`, `npm audit`).
-- [ ] **Dataset & Manifest:** Tập `v1_1` human-validated 100%, đóng băng kết quả tại `evaluation/results/decision_support/v1_1/`; artefact lịch sử v1.0 không bị ghi đè.
+- [x] **v1.0 Regression (offline suite & scripts):** `220/220` direct article lookup, `DIRECT_QA` routes, combined calculator→retrieval, clarification, Week 9, Week 10, Week 12 portfolio/assets/release validators đều PASS.
+- [x] **Backend v1.1:** `CaseGraph` nối hoàn chỉnh `intake -> missing_facts -> {clarification | refine_issues -> evidence_request_skeleton}` (hữu hạn, phi chu trình DAG, fail-closed, chưa phát hành recommendation mạnh).
+- [ ] **Metrics v1.1:** *(Offline gates PASS: `missing_fact_precision/recall=1.0`, `duplicate_question_rate=0.0`, `refined_issue_macro_f1=1.0`, `refined_issue_critical_recall=1.0`, `critical_fact_leakage=0`, `premature_conclusion_rate=0.0`; còn mở các metric cần `--live` LLM cho `outer_mode` / `case_intake` trên holdout.)*
+- [x] **Frontend v1.1 (offline gates):** Có Mode badge tự động (*Tra cứu điều luật / Phân tích tình huống / Ngoài phạm vi*), hiển thị known/missing facts (`UNVERIFIED`), `Route` có `'CASE_ANALYSIS'`, `timeoutMs=300_000` đồng bộ, `typecheck`/`lint`/`test`/`build`/`npm audit` PASS (không đổi SHA-256 `frontend/package-lock.json`); *(live browser E2E trên stack Docker chưa chạy)*.
+- [ ] **Dataset & Manifest:** *(Đã bổ sung `case_intake_holdout_draft.jsonl`, `case_workflow_eval_v1_1.jsonl`, `case_intake_holdout_review_packet.csv` (đã ghi project-author AI-assisted pre-review: 8 PASS / 4 CORRECTED; chưa có independent review), và báo cáo offline `evaluation/results/decision_support/v1_1/offline_workflow_verification.json`; còn mở bước **independent human review 100%** và ghi `dataset_sha256` trước khi freeze holdout chính thức.)*
 
 ### 2.2 Release `v1.2` (Cuối Tuần 8 — Giai đoạn B)
 - [ ] **ADR:** Đã tạo & phê duyệt `docs/architecture/adr_guardrail_v2_provenance.md`.

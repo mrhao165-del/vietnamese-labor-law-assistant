@@ -57,7 +57,7 @@ frontend (React/Vite/TS) --HTTP/same-origin--> api (FastAPI + SQLite/Alembic)
 | `mcp_servers` | `IMPLEMENTED` | `common`, `retrieval` (hoặc `calculator`) qua injected port | `agent`, `api`, `decision_support` (adapter mỏng, không domain rule) |
 | `mcp_clients` | `IMPLEMENTED` | `common`, `mcp_servers.*.schemas`, `calculator.models` | `retrieval.service`, `calculator.rules`, `api`, `agent` |
 | `agent` | `IMPLEMENTED` | `common`, `mcp_clients`, `guardrails`, `decision_support` (port/contract) | `retrieval.service`, `retrieval.qdrant_store`, `calculator.rules`, `mcp_servers.*.server`, `api` |
-| `decision_support` | `PARTIAL` (W2) | `common`, `guardrails` (types), `calculator.enums`/`models` (read-only contract nếu cần) | `api`, `fastapi`, `mcp_clients`, `mcp_servers`, `qdrant_client`, `agent.service` |
+| `decision_support` | `PARTIAL` (W4) | `common`, `guardrails` (types), `calculator.enums`/`models` (read-only contract nếu cần) | `api`, `fastapi`, `mcp_clients`, `mcp_servers`, `qdrant_client`, `agent.service` |
 | `document_analysis` | `PLANNED` (W11) | `common`, `python-docx`, `PyMuPDF` (fitz) | `ingestion` (tách trust boundary!), `api`, `qdrant_client`, `agent` |
 | `api` | `IMPLEMENTED` | Composition root: wire `agent`, `generation`, `retrieval`, `guardrails`, persistence | Không chứa rule pháp lý, không bypass `AssistantService` cho `/api/v1/chat` |
 | `evaluation` | `IMPLEMENTED` | Các contract/service cần đánh giá (chỉ đọc canonical data) | Không gọi live LLM mặc định trong unit test |
@@ -132,8 +132,8 @@ Các điểm sau quan sát trực tiếp từ mã nguồn tại commit `82963b9`
 
 | # | Vị trí | Hiện trạng | Tuần xử lý dự kiến |
 |---|---|---|---|
-| 1 | `frontend/src/api/client.ts` (dòng 5) vs `compose.yaml` (dòng 44) & `frontend/nginx.conf` (dòng 7) | Browser fetch `timeoutMs = 100_000` (100s) ngắn hơn `AGENT_WORKFLOW_TIMEOUT_SECONDS=300` và `proxy_read_timeout 300s` | Tuần 4 (`v1.1` UI/contract sync) |
-| 2 | `frontend/src/api/types.ts` (dòng 1) vs `api/main.py` (dòng 240–246) | Backend trả `route = "CASE_ANALYSIS"` khi vào `CaseGraph`, nhưng union type `Route` ở frontend mới có 4 giá trị `AgentIntent` | Tuần 4 (`v1.1` Mode badge) |
+| 1 | `frontend/src/api/client.ts` vs `compose.yaml` & `frontend/nginx.conf` | Browser fetch `timeoutMs = 100_000` ngắn hơn `proxy_read_timeout 300s` | **RESOLVED (Tuần 4):** đồng bộ `DEFAULT_TIMEOUT_MS = 300_000` (clamp `5_000..300_000`, cảnh báo CPU chậm `15_000` ms) |
+| 2 | `frontend/src/api/types.ts` vs `api/main.py` | `Route` mới chỉ có 4 giá trị `AgentIntent`, thiếu `"CASE_ANALYSIS"` | **RESOLVED (Tuần 4):** thêm `'CASE_ANALYSIS'`, `RequestMode`, `CaseSummary` & Mode badge tự động |
 | 3 | `src/.../agent/service.py` (dòng 759) | `_guardrail_evidence()` khởi tạo `CanonicalSourceRegistry(...)` mới mỗi lần gọi thay vì dùng lại `self.guardrail_service.registry` khi có | Refactor nhỏ an toàn ở Tuần 5 hoặc tách riêng (không đổi behavior Direct-QA) |
 
 ---

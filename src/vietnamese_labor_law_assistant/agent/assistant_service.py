@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import inspect
 import time
 import uuid
 from collections.abc import Callable
-from typing import Protocol
+from typing import Any, Protocol, cast
 
 from pydantic import BaseModel, ConfigDict
 
 from vietnamese_labor_law_assistant.guardrails.models import VerificationResult
 
-from .case_graph import CaseAnalysisResult
+from .case_graph import CaseAnalysisResult, CaseAnalysisStatus
 from .enums import AgentIntent, WorkflowStatus
 from .errors import RequestModeRoutingError
 from .mode_routing import RequestMode
@@ -40,6 +41,23 @@ class AssistantResult(BaseModel):
 
     request_mode: RequestMode | None
     agent_result: AgentResult
+    case_analysis: CaseAnalysisResult | None = None
+
+
+async def _invoke_case_runner(
+    runner: CaseAnalysisRunner,
+    question: str,
+    previously_asked_fact_keys: frozenset[str],
+) -> CaseAnalysisResult:
+    if previously_asked_fact_keys:
+        signature = inspect.signature(runner.run)
+        if "previously_asked_fact_keys" in signature.parameters or any(
+            param.kind is inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values()
+        ):
+            return await cast(Any, runner).run(
+                question, previously_asked_fact_keys=previously_asked_fact_keys
+            )
+    return await runner.run(question)
 
 
 class AssistantService:
@@ -57,7 +75,13 @@ class AssistantService:
         self.case_graph = case_graph
         self.out_of_scope_verifier = out_of_scope_verifier
 
-    async def run(self, question: str, *, include_trace: bool = False) -> AssistantResult:
+    async def run(
+        self,
+        question: str,
+        *,
+        include_trace: bool = False,
+        previously_asked_fact_keys: frozenset[str] = frozenset(),
+    ) -> AssistantResult:
         """Return a typed fail-closed result without reimplementing direct-QA behavior."""
 
         started = time.perf_counter()
@@ -73,10 +97,13 @@ class AssistantService:
             result = await self.direct_qa_service.run(question, include_trace=include_trace)
             return AssistantResult(request_mode=mode, agent_result=result)
         if mode is RequestMode.CASE_ANALYSIS:
-            case_result = await self.case_graph.run(question)
+            case_result = await _invoke_case_runner(
+                self.case_graph, question, previously_asked_fact_keys
+            )
             return AssistantResult(
                 request_mode=mode,
-                agent_result=self._case_not_ready(question, case_result, started),
+                agent_result=self._map_case_result(question, case_result, started),
+                case_analysis=case_result,
             )
         return AssistantResult(
             request_mode=RequestMode.OUT_OF_SCOPE,
@@ -88,28 +115,118 @@ class AssistantService:
         )
 
     @staticmethod
-    def _case_not_ready(
+    def _map_case_result(
         question: str, case_result: CaseAnalysisResult, started: float
     ) -> AgentResult:
-        reason = case_result.status.value
+        latency_ms = (time.perf_counter() - started) * 1000
+        workflow_verification = {"status": "PASS", "reason": case_result.status.value}
+        normalized_question = question.strip()
+
+        if case_result.status is CaseAnalysisStatus.CASE_ANALYSIS_NOT_READY:
+            return AgentResult(
+                request_id=case_result.request_id,
+                question=normalized_question,
+                router_decision=CaseAnalysisStatus.CASE_ANALYSIS_NOT_READY.value,
+                status=WorkflowStatus.INSUFFICIENT_CONTEXT,
+                answer=_INSUFFICIENT_EVIDENCE,
+                disclaimer=DISCLAIMER,
+                citations=[],
+                errors=[],
+                tool_trace=[],
+                workflow_verification=workflow_verification,
+                verification={
+                    "status": "INSUFFICIENT_CONTEXT",
+                    "reason": CaseAnalysisStatus.CASE_ANALYSIS_NOT_READY.value,
+                    "claims": [],
+                    "warnings": [],
+                },
+                latency_ms=latency_ms,
+            )
+
+        if case_result.status is CaseAnalysisStatus.CASE_INTAKE_FAILED:
+            reason = (case_result.reason_code or CaseAnalysisStatus.CASE_INTAKE_FAILED.value)[:80]
+            return AgentResult(
+                request_id=case_result.request_id,
+                question=normalized_question,
+                router_decision=reason,
+                status=WorkflowStatus.INSUFFICIENT_CONTEXT,
+                answer=_INSUFFICIENT_EVIDENCE,
+                disclaimer=DISCLAIMER,
+                citations=[],
+                errors=[],
+                tool_trace=[],
+                workflow_verification=workflow_verification,
+                verification={
+                    "status": "INSUFFICIENT_CONTEXT",
+                    "reason": reason,
+                    "claims": [],
+                    "warnings": [],
+                },
+                latency_ms=latency_ms,
+            )
+
+        if case_result.status is CaseAnalysisStatus.NO_SUPPORTED_ISSUES:
+            return AgentResult(
+                request_id=case_result.request_id,
+                question=normalized_question,
+                router_decision=CaseAnalysisStatus.NO_SUPPORTED_ISSUES.value,
+                status=WorkflowStatus.INSUFFICIENT_CONTEXT,
+                answer=case_result.message,
+                disclaimer=DISCLAIMER,
+                citations=[],
+                errors=[],
+                tool_trace=[],
+                workflow_verification=workflow_verification,
+                verification={
+                    "status": "INSUFFICIENT_CONTEXT",
+                    "reason": CaseAnalysisStatus.NO_SUPPORTED_ISSUES.value,
+                    "claims": [],
+                    "warnings": [],
+                },
+                latency_ms=latency_ms,
+            )
+
+        if case_result.status is CaseAnalysisStatus.CLARIFICATION_REQUIRED:
+            reason = (case_result.reason_code or WorkflowStatus.CLARIFICATION_REQUIRED.value)[:80]
+            return AgentResult(
+                request_id=case_result.request_id,
+                question=normalized_question,
+                router_decision=reason,
+                status=WorkflowStatus.CLARIFICATION_REQUIRED,
+                answer=case_result.message,
+                disclaimer=DISCLAIMER,
+                citations=[],
+                clarification_question=case_result.message,
+                errors=[],
+                tool_trace=[],
+                workflow_verification=workflow_verification,
+                verification={
+                    "status": "CLARIFICATION_REQUIRED",
+                    "reason": reason,
+                    "claims": [],
+                    "warnings": [],
+                },
+                latency_ms=latency_ms,
+            )
+
         return AgentResult(
             request_id=case_result.request_id,
-            question=question.strip(),
-            router_decision=reason,
-            status=WorkflowStatus.INSUFFICIENT_CONTEXT,
-            answer=_INSUFFICIENT_EVIDENCE,
+            question=normalized_question,
+            router_decision=CaseAnalysisStatus.EVIDENCE_SKELETON_READY.value,
+            status=WorkflowStatus.WORKFLOW_VALID,
+            answer=case_result.message,
             disclaimer=DISCLAIMER,
             citations=[],
             errors=[],
             tool_trace=[],
-            workflow_verification={"status": "PASS", "reason": reason},
+            workflow_verification=workflow_verification,
             verification={
                 "status": "INSUFFICIENT_CONTEXT",
-                "reason": reason,
+                "reason": case_result.reason_code or "EVIDENCE_RETRIEVAL_PENDING_V1_2",
                 "claims": [],
-                "warnings": [],
+                "warnings": ["CASE_ANALYSIS_NO_LEGAL_CONCLUSION_V1_1"],
             },
-            latency_ms=(time.perf_counter() - started) * 1000,
+            latency_ms=latency_ms,
         )
 
     @staticmethod

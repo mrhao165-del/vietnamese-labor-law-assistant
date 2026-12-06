@@ -55,6 +55,64 @@ class VerificationResponse(BaseModel):
     checks: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class CaseFactSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fact_id: str
+    fact_key: str
+    fact_type: str
+    raw_value: str
+    normalized_value: str | int | float | bool
+    assertion_mode: str
+    verification_status: str
+
+
+class MissingFactSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    issue_code: str
+    fact_key: str
+    criticality: str
+    reason: str
+
+
+class RefinedIssueSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    issue_code: str
+    status: str
+    supporting_fact_ids: list[str] = Field(default_factory=list)
+    missing_fact_keys: list[str] = Field(default_factory=list)
+    rationale_code: str
+
+
+class PlannedEvidenceSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_id: str
+    issue_code: str
+    article_number: int
+    clause_number: int | None = None
+    required: bool = True
+    description_vi: str
+
+
+class CaseSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    reason_code: str
+    known_facts: list[CaseFactSummaryResponse] = Field(default_factory=list)
+    candidate_issues: list[str] = Field(default_factory=list)
+    missing_facts: list[MissingFactSummaryResponse] = Field(default_factory=list)
+    refined_issues: list[RefinedIssueSummaryResponse] = Field(default_factory=list)
+    fields_needed: list[str] = Field(default_factory=list)
+    clarification_questions: list[str] = Field(default_factory=list)
+    planned_evidence: list[PlannedEvidenceSummaryResponse] = Field(default_factory=list)
+    planned_calculators: list[str] = Field(default_factory=list)
+    scope_caveats: list[str] = Field(default_factory=list)
+
+
 class ChatResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -69,6 +127,8 @@ class ChatResponse(BaseModel):
     router_decision: str | None = None
     planned_tools: list[str] = Field(default_factory=list)
     route: str | None = None
+    request_mode: Literal["DIRECT_QA", "CASE_ANALYSIS", "OUT_OF_SCOPE"] | None = None
+    case_summary: CaseSummaryResponse | None = None
     final_status: str
     citations: list[CitationResponse] = Field(default_factory=list)
     tool_trace: list[ToolTraceResponse] = Field(default_factory=list)

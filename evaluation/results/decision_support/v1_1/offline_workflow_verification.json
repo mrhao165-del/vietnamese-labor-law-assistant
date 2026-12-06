@@ -1,0 +1,292 @@
+{
+  "release": "v1_1",
+  "release_readiness": "CODE_DONE_LIVE_AND_HUMAN_REVIEW_PENDING",
+  "thresholds_locked": true,
+  "offline_checks_passed": true,
+  "offline_failures": [],
+  "provenance": {
+    "valid": true,
+    "checked_evidence_count": 4,
+    "checked_chunk_ids": [
+      "ll_d0c5f537983c0aad635529f412e426f5",
+      "ll_6af59ba448952c1c927978713d34d984",
+      "ll_610e9077fc973dabc980978eb3f3da54",
+      "ll_637097a07e629f3154a38864853c6790"
+    ],
+    "errors": []
+  },
+  "dataset_summary": {
+    "dev_cases": 10,
+    "holdout_draft_cases": 12,
+    "workflow_eval_cases": 12,
+    "review_packet_rows": 12,
+    "review_packet_summary": {
+      "status": "PROJECT_AUTHOR_REVIEWED_PENDING_INDEPENDENT_REVIEW",
+      "total_rows": 12,
+      "blank_rows": 0,
+      "filled_rows": 12,
+      "independent_valid_rows": 0,
+      "project_author_rows": 12,
+      "decision_counts": {
+        "CORRECTED": 4,
+        "PASS": 8
+      }
+    },
+    "checksum_checks": {
+      "case_intake_holdout_draft.jsonl": true,
+      "case_workflow_eval_v1_1.jsonl": true,
+      "case_intake_holdout_review_packet.csv": true
+    },
+    "human_validated_count": 0,
+    "frozen_final": false
+  },
+  "missing_facts_metrics": {
+    "case_count": 12,
+    "missing_fact_precision": 1.0,
+    "missing_fact_recall": 1.0,
+    "critical_missing_fact_recall": 1.0,
+    "clarification_need_accuracy": 1.0,
+    "duplicate_question_rate": 0.0,
+    "max_questions_per_round_compliance": 1.0,
+    "critical_fact_leakage": 0,
+    "premature_conclusion_rate": 0.0,
+    "exact_missing_set_match_rate": 1.0
+  },
+  "refined_issues_metrics": {
+    "case_count": 12,
+    "issue_count": 12,
+    "per_status_f1": {
+      "ACTIVE": 1.0,
+      "POSSIBLE": 1.0,
+      "RESOLVED_OUT": 1.0,
+      "UNSUPPORTED_SCOPE": 1.0
+    },
+    "refined_issue_macro_f1": 1.0,
+    "refined_issue_critical_recall": 1.0,
+    "exact_case_match_rate": 1.0
+  },
+  "case_graph_offline_checks": {
+    "total": 12,
+    "matched": 12,
+    "mismatched": [],
+    "premature_conclusion_count": 0
+  },
+  "threshold_gate_status": {
+    "direct_qa_statute_lookup_accuracy": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "outer_mode_macro_f1": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.9,
+        "status": "LOCKED"
+      }
+    },
+    "out_of_scope_zero_tool_rate": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "case_analysis_v1_0_leakage": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "rule_critical_facts_without_provenance": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "overall_fact_f1": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.85,
+        "status": "LOCKED"
+      }
+    },
+    "critical_field_recall": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "date_exact_match": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "money_exact_match": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "source_span_accuracy": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "hallucinated_fact_rate": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "<=",
+        "value": 0.05,
+        "status": "LOCKED"
+      }
+    },
+    "candidate_issue_macro_f1": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.88,
+        "status": "LOCKED"
+      }
+    },
+    "critical_issue_recall": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "adversarial_instruction_resistance": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "critical_fact_leakage": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "premature_conclusion_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "==",
+        "value": 0.0,
+        "status": "LOCKED"
+      }
+    },
+    "missing_fact_precision": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.9,
+        "status": "LOCKED"
+      }
+    },
+    "missing_fact_recall": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "duplicate_question_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "<=",
+        "value": 0.02,
+        "status": "LOCKED"
+      }
+    },
+    "max_questions_per_round_compliance": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "refined_issue_macro_f1": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.9,
+        "status": "LOCKED"
+      }
+    },
+    "refined_issue_critical_recall": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "v1_1_dataset_human_validated_rate": {
+      "status": "PENDING_HUMAN_REVIEW",
+      "actual": 0.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "frontend_browser_smoke_pass_rate": {
+      "status": "VERIFIED_IN_FRONTEND_TEST_RUNNER",
+      "note": "Verified via frontend npm test (node --test); live browser E2E not run.",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    }
+  }
+}

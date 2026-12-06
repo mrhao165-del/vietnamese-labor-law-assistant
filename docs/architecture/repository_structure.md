@@ -70,17 +70,21 @@ common   evaluation    common
 
 `api` is an HTTP adapter and wires services; it must not duplicate retrieval or generation algorithms. `generation` may consume retrieval contracts. `retrieval` may consume ingestion data contracts. `evaluation` may use package contracts and metrics, but benchmark artefacts remain outside the package. `common` stays small and cannot become a catch-all dependency sink.
 
-## v1.1 decision-support boundary (Week 1 as built)
+## v1.1 decision-support boundary (Weeks 1–4 as built)
 
 The frozen v1.0 direct path remains `AgentService -> finite LangGraph -> existing MCP capabilities
--> guardrail`. The chat API now uses the v1.1 additive outer `AssistantService` and `RequestMode`:
-`DIRECT_QA` delegates unchanged to the existing `AgentService`; `CASE_ANALYSIS` currently terminates
-in a finite fail-closed `CaseGraph`; `OUT_OF_SCOPE` terminates safely. The `decision_support`
-bounded domain capability now contains the Week-2 case-intake vocabulary, preliminary issue
-allowlist, provider-neutral extraction port, and one-stage OpenAI-compatible structured adapter,
-plus the Week-3 offline `issue_registry.py`, `missing_facts.py`, and `clarification.py` modules
-(alongside `evaluation/case_missing_facts.py`). It still has no runtime `CaseGraph` wiring,
-capability calls, or substantive case-decision rules yet.
+-> guardrail`. The chat API uses the v1.1 additive outer `AssistantService` and `RequestMode`:
+`DIRECT_QA` delegates unchanged to the existing `AgentService`; `OUT_OF_SCOPE` terminates safely;
+`CASE_ANALYSIS` runs the finite acyclic Week-4 `CaseGraph` (`normalize_input -> case_intake ->
+detect_missing_facts -> {build_clarification | refine_issues -> evidence_request_skeleton}`), while
+parameterless `CaseGraph()` still fails closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support`
+bounded domain capability contains Case Intake (`enums.py`, `models.py`, `protocols.py`,
+`intake.py`), `issue_registry.py`, `missing_facts.py`, `clarification.py`, `issues.py`
+(`RefinedIssue`, `EvidenceRequestSkeleton`), and `issue_refinement.py` (alongside
+`evaluation/case_intake.py`, `evaluation/case_missing_facts.py`, and
+`evaluation/case_refined_issues.py`). `api/` maps additive optional `request_mode` and
+`case_summary` fields without changing any v1.0 `DIRECT_QA` contract; it still executes no v1.2+
+decision rules, MCP capability calls, case memory, or document analysis.
 
 `AgentIntent` remains a direct-QA tool-plan contract and `WorkflowStatus` remains an execution
 status; `CLARIFICATION_REQUIRED` is not a request mode. No decision-support MCP server is planned

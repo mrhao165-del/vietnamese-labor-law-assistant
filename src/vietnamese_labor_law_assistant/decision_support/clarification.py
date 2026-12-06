@@ -75,6 +75,19 @@ _TEMPLATES_BY_KEY: Mapping[str, str] = {
     "UNPAID_WAGES_AMOUNT": (
         "Bạn vui lòng xác nhận số tiền lương đang bị nợ hoặc chậm trả là bao nhiêu?"
     ),
+    "TERMINATION_INITIATOR": (
+        "Việc chấm dứt hợp đồng hiện do bạn chủ động xin nghỉ, do người sử dụng lao động "
+        "quyết định hay hai bên thỏa thuận chấm dứt?"
+    ),
+    "RESIGNATION_INTENT": (
+        "Bạn vui lòng xác nhận rõ bạn có đang có ý định tự xin nghỉ việc hay không?"
+    ),
+    "HAS_LABOR_CONTRACT": (
+        "Bạn và đơn vị sử dụng có giao kết hợp đồng lao động hay quan hệ hợp đồng dân sự/dịch vụ?"
+    ),
+    "CONTRACT_NATURE": (
+        "Bản chất thỏa thuận công việc hiện tại là hợp đồng lao động hay hợp đồng dịch vụ/dân sự?"
+    ),
 }
 
 

@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { api } from './api/client';
+import { api, SLOW_REQUEST_WARNING_MS } from './api/client';
 import { ApiClientError } from './api/errors';
-import type { Citation, Conversation, Message, ToolTrace, Verification } from './api/types';
+import { resolveRequestMode } from './api/modeLabels';
+import type {
+  CaseSummary,
+  Citation,
+  Conversation,
+  Message,
+  RequestMode,
+  ToolTrace,
+  Verification,
+} from './api/types';
 import { ChatView } from './components/ChatView';
 import { EmptyState } from './components/EmptyState';
 import { EvidencePanel } from './components/EvidencePanel';
@@ -17,6 +26,7 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [selected, setSelected] = useState<Message | null>(null);
   const [thinking, setThinking] = useState(false);
+  const [slowNotice, setSlowNotice] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [ready, setReady] = useState<boolean | null>(null);
@@ -69,7 +79,12 @@ export default function App() {
       }
 
       setThinking(true);
+      setSlowNotice(false);
       setError(null);
+      const slowTimer = globalThis.setTimeout(
+        () => setSlowNotice(true),
+        SLOW_REQUEST_WARNING_MS,
+      );
       try {
         const result = await api.chat(question, currentId ?? undefined);
         setCurrentId(result.conversation_id);
@@ -78,6 +93,8 @@ export default function App() {
       } catch (caught) {
         setError(caught instanceof ApiClientError ? caught.message : 'Không thể gửi câu hỏi.');
       } finally {
+        globalThis.clearTimeout(slowTimer);
+        setSlowNotice(false);
         setThinking(false);
       }
     },
@@ -123,6 +140,8 @@ export default function App() {
   const citations: Citation[] = selected?.metadata.citations ?? [];
   const trace: ToolTrace[] = selected?.metadata.tool_trace ?? [];
   const verification: Verification | null = selected?.metadata.verification ?? null;
+  const caseSummary: CaseSummary | null = selected?.metadata.case_summary ?? null;
+  const requestMode: RequestMode | null = resolveRequestMode(selected?.metadata);
 
   return (
     <div className="flex h-full overflow-hidden bg-background">
@@ -173,9 +192,20 @@ export default function App() {
         <TopBar
           onMenuClick={() => setSidebarOpen(true)}
           onEvidenceClick={() => setEvidenceOpen(true)}
-          hasCitations={citations.length > 0}
+          hasCitations={citations.length > 0 || caseSummary !== null}
           ready={ready}
+          activeMode={requestMode}
         />
+
+        {slowNotice && thinking && (
+          <p
+            role="status"
+            className="mx-3 mt-2 rounded bg-sky-50 border border-sky-200 p-2 text-sm text-sky-800"
+          >
+            Hệ thống đang xử lý trên CPU (có thể mất tối đa vài phút đối với bước kiểm chứng);
+            vui lòng tiếp tục chờ phản hồi an toàn.
+          </p>
+        )}
 
         {error && (
           <p
@@ -211,6 +241,8 @@ export default function App() {
               toolTrace={trace}
               verification={verification}
               hasConversation={messages.length > 0}
+              caseSummary={caseSummary}
+              requestMode={requestMode}
             />
           </div>
         </div>
@@ -222,6 +254,8 @@ export default function App() {
         citations={citations}
         toolTrace={trace}
         verification={verification}
+        caseSummary={caseSummary}
+        requestMode={requestMode}
       />
     </div>
   );

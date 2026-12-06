@@ -8,7 +8,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, Literal, Protocol, cast
 
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -55,7 +55,9 @@ from .dependencies import (
     readiness,
 )
 from .public_mapper import (
+    case_summary_for,
     citations_for,
+    previously_asked_fact_keys_from_messages,
     public_answer,
     public_message_content,
     tool_trace_for,
@@ -221,7 +223,20 @@ def create_app(
         else:
             conversation = None
         # AssistantService selects the outer mode; direct QA stays owned by AgentService.
-        assistant_result = await service.run(question, include_trace=True)
+        previously_asked = (
+            previously_asked_fact_keys_from_messages(repository.messages(conversation["id"]))
+            if conversation is not None
+            else frozenset()
+        )
+        assistant_result = (
+            await service.run(
+                question,
+                include_trace=True,
+                previously_asked_fact_keys=previously_asked,
+            )
+            if previously_asked
+            else await service.run(question, include_trace=True)
+        )
         result = assistant_result.agent_result
         if result.workflow_verification.get("status") != "PASS":
             raise HTTPException(status_code=503, detail="AGENT_WORKFLOW_UNAVAILABLE")
@@ -244,10 +259,25 @@ def create_app(
             if assistant_result.request_mode
             else None
         )
+        request_mode_literal = cast(
+            Literal["DIRECT_QA", "CASE_ANALYSIS", "OUT_OF_SCOPE"] | None,
+            assistant_result.request_mode.value
+            if assistant_result.request_mode is not None
+            else None,
+        )
+        request_mode_value = request_mode_literal
+        case_summary = case_summary_for(assistant_result.case_analysis)
+        pipeline_version = (
+            "v1.1-case-intake-clarification"
+            if request_mode_value == "CASE_ANALYSIS"
+            else "week11-agent-guardrail"
+        )
         metadata = {
             "router_decision": result.router_decision,
             "planned_tools": [item.value for item in result.planned_tools],
             "route": public_route,
+            "request_mode": request_mode_value,
+            "case_summary": case_summary.model_dump(mode="json") if case_summary else None,
             "final_status": result.status.value,
             "citations": [item.model_dump(mode="json") for item in citations],
             "tool_trace": [item.model_dump(mode="json") for item in tool_trace_for(result)],
@@ -258,7 +288,7 @@ def create_app(
             "user_facing_message": user_facing_message,
             "request_id": result.request_id,
             "latency_ms": result.latency_ms,
-            "pipeline_version": "week11-agent-guardrail",
+            "pipeline_version": pipeline_version,
         }
         user = repository.add_message(conversation["id"], "user", question, {})
         assistant = repository.add_message(conversation["id"], "assistant", answer_text, metadata)
@@ -274,12 +304,15 @@ def create_app(
             router_decision=result.router_decision,
             planned_tools=metadata["planned_tools"],
             route=metadata["route"],
+            request_mode=request_mode_literal,
+            case_summary=case_summary,
             final_status=result.status.value,
             citations=citations,
             tool_trace=tool_trace_for(result),
             verification=verification,
             warnings=warnings,
             latency_ms=result.latency_ms,
+            pipeline_version=pipeline_version,
             created_at=assistant["created_at"],
         )
 

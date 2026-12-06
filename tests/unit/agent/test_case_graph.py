@@ -1,6 +1,10 @@
+"""Offline tests for the finite, acyclic Week-4 CaseGraph workflow."""
+
 from __future__ import annotations
 
+import asyncio
 import inspect
+from collections import defaultdict
 
 import pytest
 
@@ -9,29 +13,380 @@ from vietnamese_labor_law_assistant.agent.case_graph import (
     CaseAnalysisStatus,
     CaseGraph,
 )
+from vietnamese_labor_law_assistant.decision_support.clarification import (
+    contains_premature_conclusion,
+)
+from vietnamese_labor_law_assistant.decision_support.enums import (
+    AssertionMode,
+    SourceType,
+    VerificationStatus,
+)
+from vietnamese_labor_law_assistant.decision_support.intake import CaseIntakeError
+from vietnamese_labor_law_assistant.decision_support.issues import IssueCode, RefinedIssueStatus
+from vietnamese_labor_law_assistant.decision_support.models import (
+    CandidateIssue,
+    CaseFact,
+    CaseIntakeInput,
+    CaseIntakeResult,
+    NormalizedValue,
+    SourceSpan,
+)
+
+
+def _grounded_fact(
+    source_text: str,
+    needle: str,
+    *,
+    fact_id: str,
+    fact_key: str,
+    fact_type: str,
+    normalized_value: NormalizedValue,
+    source_ref: str,
+    occurrence: int = 0,
+) -> CaseFact:
+    start = -1
+    cursor = 0
+    for _ in range(occurrence + 1):
+        start = source_text.index(needle, cursor)
+        cursor = start + 1
+    return CaseFact(
+        fact_id=fact_id,
+        fact_key=fact_key,
+        fact_type=fact_type,
+        raw_value=needle,
+        normalized_value=normalized_value,
+        assertion_mode=AssertionMode.EXPLICIT,
+        verification_status=VerificationStatus.UNVERIFIED,
+        source_type=SourceType.USER_MESSAGE,
+        source_ref=source_ref,
+        source_span=SourceSpan(
+            start_offset=start,
+            end_offset=start + len(needle),
+            text=needle,
+        ),
+    )
+
+
+class _ScriptedExtractor:
+    def __init__(self, handler) -> None:
+        self._handler = handler
+        self.calls: list[CaseIntakeInput] = []
+
+    async def extract(self, case_input: CaseIntakeInput) -> CaseIntakeResult:
+        self.calls.append(case_input)
+        return await self._handler(case_input)
 
 
 @pytest.mark.asyncio
-async def test_case_graph_terminates_with_a_typed_fail_closed_result() -> None:
+async def test_default_case_graph_without_extractor_fails_closed() -> None:
     result = await CaseGraph().run("Tôi có tranh chấp với công ty.")
     assert isinstance(result, CaseAnalysisResult)
     assert result.status is CaseAnalysisStatus.CASE_ANALYSIS_NOT_READY
-    assert result.request_id
+    assert result.reason_code == "CASE_ANALYSIS_NOT_READY"
     assert "không đưa ra kết luận pháp lý" in result.message
     assert not hasattr(result, "answer")
 
 
-def test_case_graph_topology_is_finite_and_has_no_loop() -> None:
-    graph = CaseGraph().graph.get_graph()
-    edges = {(edge.source, edge.target) for edge in graph.edges}
-    assert edges == {
-        ("__start__", "case_analysis_not_ready"),
-        ("case_analysis_not_ready", "__end__"),
+def test_case_graph_topology_is_finite_and_acyclic_dag() -> None:
+    def _assert_acyclic(runner: CaseGraph) -> None:
+        compiled_graph = runner.graph.get_graph()
+        adj: dict[str, list[str]] = defaultdict(list)
+        nodes = set(compiled_graph.nodes)
+        for edge in compiled_graph.edges:
+            adj[edge.source].append(edge.target)
+            assert edge.source != edge.target
+
+        # DFS 3-color cycle detection guarantees strictly acyclic finite DAG.
+        state: dict[str, int] = {}
+
+        def _visit(node: str) -> None:
+            state[node] = 1
+            for nxt in adj[node]:
+                assert state.get(nxt, 0) != 1, f"cycle detected via {node} -> {nxt}"
+                if state.get(nxt, 0) == 0:
+                    _visit(nxt)
+            state[node] = 2
+
+        for node in nodes:
+            if state.get(node, 0) == 0:
+                _visit(node)
+
+    for runner in (CaseGraph(), CaseGraph(extractor=_ScriptedExtractor(lambda _: None))):
+        _assert_acyclic(runner)
+
+
+@pytest.mark.asyncio
+async def test_case_graph_intake_errors_timeout_and_invalid_span_fail_closed() -> None:
+    # 1. Blank question
+    blank_res = await CaseGraph(extractor=_ScriptedExtractor(lambda _: None)).run("   ")
+    assert blank_res.status is CaseAnalysisStatus.CASE_INTAKE_FAILED
+    assert blank_res.reason_code == "CASE_INTAKE_INVALID_INPUT"
+
+    # 2. CaseIntakeError
+    async def _raise_intake(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        del case_input
+        raise CaseIntakeError("CASE_INTAKE_PROVIDER_UNAVAILABLE")
+
+    err_res = await CaseGraph(extractor=_ScriptedExtractor(_raise_intake)).run("Hỏi hợp đồng")
+    assert err_res.status is CaseAnalysisStatus.CASE_INTAKE_FAILED
+    assert err_res.reason_code == "CASE_INTAKE_PROVIDER_UNAVAILABLE"
+
+    # 3. Workflow timeout
+    async def _slow_extract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        del case_input
+        await asyncio.sleep(0.2)
+        return CaseIntakeResult()
+
+    timeout_res = await CaseGraph(
+        extractor=_ScriptedExtractor(_slow_extract), workflow_timeout_seconds=0.02
+    ).run("Hỏi hợp đồng")
+    assert timeout_res.status is CaseAnalysisStatus.CASE_INTAKE_FAILED
+    assert timeout_res.reason_code == "CASE_INTAKE_TIMEOUT"
+
+    # 4. Defense-in-depth source span verification catches wrong offset from injected fake
+    async def _bad_span(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        return CaseIntakeResult(
+            facts=[
+                CaseFact(
+                    fact_id="CF-bad",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="TEXT",
+                    raw_value="fake",
+                    normalized_value="FIXED_TERM",
+                    assertion_mode=AssertionMode.EXPLICIT,
+                    verification_status=VerificationStatus.UNVERIFIED,
+                    source_type=SourceType.USER_MESSAGE,
+                    source_ref=case_input.source_ref,
+                    source_span=SourceSpan(start_offset=0, end_offset=4, text="fake"),
+                )
+            ]
+        )
+
+    span_res = await CaseGraph(extractor=_ScriptedExtractor(_bad_span)).run("Nội dung khác")
+    assert span_res.status is CaseAnalysisStatus.CASE_INTAKE_FAILED
+    assert span_res.reason_code == "CASE_INTAKE_SOURCE_INVALID"
+
+    # 5. Unexpected runtime error never leaks secret message
+    async def _boom(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        del case_input
+        raise RuntimeError("SECRET_TOKEN_SHOULD_NOT_LEAK")
+
+    boom_res = await CaseGraph(extractor=_ScriptedExtractor(_boom)).run("Hỏi hợp đồng")
+    assert boom_res.status is CaseAnalysisStatus.CASE_INTAKE_FAILED
+    assert boom_res.reason_code == "CASE_INTAKE_UNEXPECTED_ERROR"
+    assert "SECRET_TOKEN_SHOULD_NOT_LEAK" not in boom_res.message
+
+
+@pytest.mark.asyncio
+async def test_case_graph_no_supported_issues_branch() -> None:
+    async def _no_issues(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        del case_input
+        return CaseIntakeResult(facts=[], candidate_issues=[])
+
+    res = await CaseGraph(extractor=_ScriptedExtractor(_no_issues)).run("Hỏi bản quyền phần mềm.")
+    assert res.status is CaseAnalysisStatus.NO_SUPPORTED_ISSUES
+    assert res.reason_code == "NO_SUPPORTED_ISSUES"
+    assert res.candidate_issues == ()
+
+
+@pytest.mark.asyncio
+async def test_case_graph_clarification_branch_and_previously_asked_dedup() -> None:
+    async def _unpaid(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        fact = _grounded_fact(
+            case_input.source_text,
+            "nợ lương",
+            fact_id="CF-wage-1",
+            fact_key="TERMINATION_SPECIAL_CASE",
+            fact_type="ENUM",
+            normalized_value="UNPAID_OR_LATE_WAGES",
+            source_ref=case_input.source_ref,
+        )
+        return CaseIntakeResult(
+            facts=[fact],
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION)],
+        )
+
+    graph = CaseGraph(extractor=_ScriptedExtractor(_unpaid))
+    res1 = await graph.run("Công ty nợ lương nên tôi muốn nghỉ.")
+    assert res1.status is CaseAnalysisStatus.CLARIFICATION_REQUIRED
+    assert res1.clarification_plan is not None
+    assert "FORCE_MAJEURE_WAGE_DELAY" in res1.clarification_plan.fields_needed
+    assert contains_premature_conclusion(res1.message) is False
+    assert res1.refined_issues[0].status is RefinedIssueStatus.POSSIBLE
+
+    # Turn 2 skips already asked non-conflicting fields while keeping remaining fields.
+    res2 = await graph.run(
+        "Công ty nợ lương.",
+        previously_asked_fact_keys=frozenset({"FORCE_MAJEURE_WAGE_DELAY"}),
+    )
+    assert res2.status is CaseAnalysisStatus.CLARIFICATION_REQUIRED
+    assert res2.clarification_plan is not None
+    asked = {q.fact_key for q in res2.clarification_plan.questions}
+    assert "FORCE_MAJEURE_WAGE_DELAY" not in asked
+    assert "EMPLOYEE_ROLE" in asked
+
+
+@pytest.mark.asyncio
+async def test_case_graph_evidence_skeleton_and_mixed_active_resolved_out() -> None:
+    async def _mixed(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        facts = [
+            _grounded_fact(
+                case_input.source_text,
+                "không xác định thời hạn",
+                fact_id="CF-type",
+                fact_key="CONTRACT_TYPE",
+                fact_type="TEXT",
+                normalized_value="INDEFINITE",
+                source_ref=case_input.source_ref,
+            ),
+            _grounded_fact(
+                case_input.source_text,
+                "2024-03-01",
+                fact_id="CF-start",
+                fact_key="CONTRACT_START_DATE",
+                fact_type="DATE",
+                normalized_value="2024-03-01",
+                source_ref=case_input.source_ref,
+            ),
+            _grounded_fact(
+                case_input.source_text,
+                "công ty sa thải",
+                fact_id="CF-init",
+                fact_key="TERMINATION_INITIATOR",
+                fact_type="TEXT",
+                normalized_value="EMPLOYER",
+                source_ref=case_input.source_ref,
+            ),
+        ]
+        return CaseIntakeResult(
+            facts=facts,
+            candidate_issues=[
+                CandidateIssue(issue_code=IssueCode.CONTRACT_TERM),
+                CandidateIssue(issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION),
+            ],
+        )
+
+    res = await CaseGraph(extractor=_ScriptedExtractor(_mixed)).run(
+        "Tôi ký hợp đồng không xác định thời hạn từ 2024-03-01 và bị công ty sa thải."
+    )
+    assert res.status is CaseAnalysisStatus.EVIDENCE_SKELETON_READY
+    assert res.evidence_skeleton is not None
+    assert res.evidence_skeleton.active_issue_codes == (IssueCode.CONTRACT_TERM,)
+    assert [ev.evidence_id for ev in res.evidence_skeleton.evidence_items] == ["EVR-ART20-1"]
+    assert {r.issue_code: r.status for r in res.refined_issues} == {
+        IssueCode.CONTRACT_TERM: RefinedIssueStatus.ACTIVE,
+        IssueCode.EMPLOYEE_UNILATERAL_TERMINATION: RefinedIssueStatus.RESOLVED_OUT,
     }
-    assert all(source != target for source, target in edges)
+    assert contains_premature_conclusion(res.message) is False
 
 
-def test_week1_case_graph_has_no_capability_or_domain_dependencies() -> None:
+@pytest.mark.asyncio
+async def test_case_graph_reasks_conflict_and_excludes_resolved_out_missing_facts() -> None:
+    async def _conflicting_wage(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        facts = [
+            _grounded_fact(
+                case_input.source_text,
+                "xác định thời hạn",
+                fact_id="CF-type",
+                fact_key="CONTRACT_TYPE",
+                fact_type="TEXT",
+                normalized_value="FIXED_TERM_12_TO_36_MONTHS",
+                source_ref=case_input.source_ref,
+            ),
+            _grounded_fact(
+                case_input.source_text,
+                "2 tháng",
+                fact_id="CF-w1",
+                fact_key="UNPAID_WAGES_DURATION",
+                fact_type="DURATION",
+                normalized_value=2,
+                source_ref=case_input.source_ref,
+            ),
+            _grounded_fact(
+                case_input.source_text,
+                "3 tháng",
+                fact_id="CF-w2",
+                fact_key="UNPAID_WAGES_DURATION",
+                fact_type="DURATION",
+                normalized_value=3,
+                source_ref=case_input.source_ref,
+            ),
+            _grounded_fact(
+                case_input.source_text,
+                "nợ lương",
+                fact_id="CF-sc",
+                fact_key="TERMINATION_SPECIAL_CASE",
+                fact_type="ENUM",
+                normalized_value="UNPAID_OR_LATE_WAGES",
+                source_ref=case_input.source_ref,
+            ),
+            _grounded_fact(
+                case_input.source_text,
+                "không bất khả kháng",
+                fact_id="CF-fm",
+                fact_key="FORCE_MAJEURE_WAGE_DELAY",
+                fact_type="BOOLEAN",
+                normalized_value=False,
+                source_ref=case_input.source_ref,
+            ),
+            _grounded_fact(
+                case_input.source_text,
+                "nhân viên văn phòng",
+                fact_id="CF-role",
+                fact_key="EMPLOYEE_ROLE",
+                fact_type="TEXT",
+                normalized_value="STANDARD",
+                source_ref=case_input.source_ref,
+            ),
+        ]
+        return CaseIntakeResult(
+            facts=facts,
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION)],
+        )
+
+    res_conflict = await CaseGraph(extractor=_ScriptedExtractor(_conflicting_wage)).run(
+        "Hợp đồng xác định thời hạn, nợ lương 2 tháng hay 3 tháng, không bất khả kháng, "
+        "nhân viên văn phòng.",
+        previously_asked_fact_keys=frozenset({"UNPAID_WAGES_DURATION"}),
+    )
+    assert res_conflict.status is CaseAnalysisStatus.CLARIFICATION_REQUIRED
+    assert res_conflict.clarification_plan is not None
+    assert [q.fact_key for q in res_conflict.clarification_plan.questions] == [
+        "UNPAID_WAGES_DURATION"
+    ]
+
+    async def _mixed_possible_and_resolved(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        facts = [
+            _grounded_fact(
+                case_input.source_text,
+                "sa thải",
+                fact_id="CF-init",
+                fact_key="TERMINATION_INITIATOR",
+                fact_type="TEXT",
+                normalized_value="EMPLOYER",
+                source_ref=case_input.source_ref,
+            ),
+        ]
+        return CaseIntakeResult(
+            facts=facts,
+            candidate_issues=[
+                CandidateIssue(issue_code=IssueCode.CONTRACT_TERM),
+                CandidateIssue(issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION),
+            ],
+        )
+
+    res_mixed = await CaseGraph(extractor=_ScriptedExtractor(_mixed_possible_and_resolved)).run(
+        "Công ty sa thải tôi."
+    )
+    assert res_mixed.status is CaseAnalysisStatus.CLARIFICATION_REQUIRED
+    assert {item.issue_code for item in res_mixed.missing_facts} == {IssueCode.CONTRACT_TERM}
+    assert {r.issue_code: r.status for r in res_mixed.refined_issues} == {
+        IssueCode.CONTRACT_TERM: RefinedIssueStatus.POSSIBLE,
+        IssueCode.EMPLOYEE_UNILATERAL_TERMINATION: RefinedIssueStatus.RESOLVED_OUT,
+    }
+
+
+def test_case_graph_has_no_capability_or_mcp_dependencies() -> None:
     module = inspect.getmodule(CaseGraph)
     assert module is not None
     source = inspect.getsource(module)
@@ -40,8 +395,6 @@ def test_week1_case_graph_has_no_capability_or_domain_dependencies() -> None:
         "Mcp",
         "retrieval",
         "calculator",
-        "CaseFact",
-        "IssueRegistry",
         "DecisionRule",
     ):
         assert prohibited not in source

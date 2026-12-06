@@ -152,3 +152,81 @@ async def test_typed_mode_router_failure_is_fail_closed_and_calls_no_branch() ->
         "reason": "REQUEST_MODE_ROUTING_ERROR",
     }
     assert direct.calls == [] and case.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "reason_code", "expected_workflow_status", "expected_verif_status"),
+    [
+        (
+            CaseAnalysisStatus.CLARIFICATION_REQUIRED,
+            "MISSING_CRITICAL_FACTS",
+            WorkflowStatus.CLARIFICATION_REQUIRED,
+            "CLARIFICATION_REQUIRED",
+        ),
+        (
+            CaseAnalysisStatus.NO_SUPPORTED_ISSUES,
+            "NO_SUPPORTED_ISSUES",
+            WorkflowStatus.INSUFFICIENT_CONTEXT,
+            "INSUFFICIENT_CONTEXT",
+        ),
+        (
+            CaseAnalysisStatus.CASE_INTAKE_FAILED,
+            "CASE_INTAKE_TIMEOUT",
+            WorkflowStatus.INSUFFICIENT_CONTEXT,
+            "INSUFFICIENT_CONTEXT",
+        ),
+        (
+            CaseAnalysisStatus.EVIDENCE_SKELETON_READY,
+            "EVIDENCE_RETRIEVAL_PENDING_V1_2",
+            WorkflowStatus.WORKFLOW_VALID,
+            "INSUFFICIENT_CONTEXT",
+        ),
+    ],
+)
+async def test_case_analysis_maps_all_week4_statuses_without_leaking_tools_or_ruling(
+    status: CaseAnalysisStatus,
+    reason_code: str,
+    expected_workflow_status: WorkflowStatus,
+    expected_verif_status: str,
+) -> None:
+    class _FixedCaseRunner:
+        def __init__(self) -> None:
+            self.received_prior: frozenset[str] = frozenset()
+
+        async def run(
+            self,
+            question: str,
+            *,
+            previously_asked_fact_keys: frozenset[str] = frozenset(),
+        ) -> CaseAnalysisResult:
+            del question
+            self.received_prior = previously_asked_fact_keys
+            return CaseAnalysisResult(
+                request_id="req-w4",
+                status=status,
+                reason_code=reason_code,
+                message="Thông điệp an toàn.",
+            )
+
+    direct = DirectService(direct_result())
+    runner = _FixedCaseRunner()
+    service = AssistantService(
+        ModeRouter(RequestMode.CASE_ANALYSIS), direct, runner, refusal_verification
+    )
+
+    res = await service.run(
+        "Trình bày tình huống.",
+        previously_asked_fact_keys=frozenset({"CONTRACT_TYPE"}),
+    )
+
+    assert runner.received_prior == frozenset({"CONTRACT_TYPE"})
+    assert res.request_mode is RequestMode.CASE_ANALYSIS
+    assert res.case_analysis is not None
+    assert res.agent_result.status is expected_workflow_status
+    assert res.agent_result.citations == []
+    assert res.agent_result.tool_trace == []
+    assert res.agent_result.planned_tools == []
+    assert res.agent_result.verification is not None
+    assert res.agent_result.verification["status"] == expected_verif_status
+    assert direct.calls == []

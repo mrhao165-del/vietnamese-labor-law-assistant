@@ -1,0 +1,25 @@
+{
+  "dataset_id": "v1_1_holdout_and_workflow_draft",
+  "dataset_version": "v1_1_holdout_draft",
+  "purpose": "Week-4 unfrozen holdout-candidate intake cases and deterministic workflow fixtures awaiting independent human review.",
+  "frozen_final": false,
+  "human_validated": false,
+  "review_status": "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW",
+  "holdout_draft_path": "data/evaluation/decision_support/v1_1/case_intake_holdout_draft.jsonl",
+  "holdout_draft_sha256": "f148c06a4a9e0092c32a7a9c62f8d632405daa1c70ce4d0a288d54679cdb6e8e",
+  "workflow_eval_path": "data/evaluation/decision_support/v1_1/case_workflow_eval_v1_1.jsonl",
+  "workflow_eval_sha256": "ff6a423354e25fea31c3e0d920a8f6e7b0a208c9d0945f6a914965b945be7c11",
+  "review_packet_path": "data/evaluation/decision_support/v1_1/case_intake_holdout_review_packet.csv",
+  "review_packet_sha256": "6b9cf37e401ee00a0dcc51753f907bbfac96c9d981ee81ebdec707e5451b5dcb",
+  "review_packet_note": "Project-author AI-assisted pre-review and revisions recorded (8 PASS, 4 CORRECTED). Not an independent human/legal review; independent review remains pending before freezing holdout.",
+  "source_chunks_sha256": "62d4f98ba376260231663c779824651f60b82c0f968244ace95e478d20dbbcd3",
+  "record_requirements": [
+    "single-issue CONTRACT_TERM and EMPLOYEE_UNILATERAL_TERMINATION",
+    "multi-issue, no-supported-issue, money, exact date, ambiguous time, conflict, paraphrase, incomplete, and adversarial coverage",
+    "all 4 RefinedIssueStatus categories: ACTIVE, POSSIBLE, RESOLVED_OUT, UNSUPPORTED_SCOPE"
+  ],
+  "live_evaluation": {
+    "status": "LIVE_EVAL_NOT_RUN",
+    "reason": "Offline verification profile selected (Option 3A); live provider calls were not executed."
+  }
+}
