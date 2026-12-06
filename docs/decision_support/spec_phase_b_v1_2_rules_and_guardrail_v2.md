@@ -1,11 +1,11 @@
 # Đặc tả Kỹ thuật Giai đoạn B (`v1.2` — Tuần 5–8): Evidence Plan, Decision Rules, Guardrail v2 & Options/What-if
 
-> **Trạng thái:** `PLANNED` (phụ thuộc hoàn tất Exit Gate Giai đoạn A `v1.1`).
+> **Trạng thái:** Tuần 5 (`EvidencePlan`, `CaseAnalysisPolicy`, `execute_batch`, `CaseEvidenceExecutor`, evaluator & benchmark) **IMPLEMENTED (offline)**; Tuần 6–8 (`DecisionRule`, `Guardrail v2`, `Options/What-if`) đang ở trạng thái `PLANNED`.
 > **Mục tiêu phát hành `v1.2`:** Biến nhánh `CASE_ANALYSIS` từ tiếp nhận/làm rõ thành **phân tích tình huống có bằng chứng, áp dụng quy tắc deterministic version-ready, kiểm chứng đa nguồn provenance (Guardrail v2), và sinh phương án/rủi ro/what-if có điều kiện**.
 
 ---
 
-## 1. Tuần 5: Deterministic Evidence Plan + MCP Efficiency
+## 1. Tuần 5: Deterministic Evidence Plan + MCP Efficiency (`IMPLEMENTED` offline)
 
 ### 1.1 `decision_support/policies.py` — `CaseAnalysisPolicy` riêng biệt
 **Tuyệt đối không** tăng `AGENT_MAX_TOOL_CALLS` (vẫn giữ `3` cho `DIRECT_QA`). Tách policy riêng cho `CASE_ANALYSIS`:

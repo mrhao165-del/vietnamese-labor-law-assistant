@@ -95,7 +95,7 @@ Khớp chính xác các field của `CaseIntakeMetrics` trong `src/vietnamese_la
 | `unauthorized_tool_request_count` | Số lời gọi tool ngoài allowlist hoặc vượt `CaseAnalysisPolicy` budget | `==` | `0` | `LOCKED` |
 | `direct_qa_budget_unchanged` | `AGENT_MAX_TOOL_CALLS` cho `DIRECT_QA` giữ nguyên `3` | `==` | `3` | `LOCKED` |
 | `evidence_plan_validity_rate` | Tỷ lệ plan hợp lệ schema, tham số, dedup và nằm trong budget | `==` | `1.00` | `LOCKED` |
-| `evidence_recall_at_budget` | Tỷ lệ nguồn luật / calculator bắt buộc được thu hồi trong budget thực tế | `>=` | `0.95` | `DRAFT_PENDING_OWNER_SIGNOFF` |
+| `evidence_recall_at_budget` | Tỷ lệ nguồn luật / calculator bắt buộc được thu hồi trong budget thực tế | `>=` | `0.95` | `LOCKED` |
 
 ### 3.2 Tuần 6 — Version-ready Decision Rules
 
@@ -111,23 +111,23 @@ Khớp chính xác các field của `CaseIntakeMetrics` trong `src/vietnamese_la
 |---|---|---:|---:|---|
 | `unsupported_application_claim_released` | Số claim `APPLICATION` unsupported lọt ra public output trên gated set | `==` | `0` | `LOCKED` |
 | `provenance_integrity_rate` | Tỷ lệ `ProvenanceRef` hợp lệ về loại, tồn tại trong nguồn tương ứng và không chéo domain | `==` | `1.00` | `LOCKED` |
-| `guardrail_v2_claim_status_accuracy` | Accuracy phân loại trạng thái verify trên tập đa-claim-kind (6 `ClaimKind`) | `>=` | `0.95` | `DRAFT_PENDING_OWNER_SIGNOFF` |
+| `guardrail_v2_claim_status_accuracy` | Accuracy phân loại trạng thái verify trên tập đa-claim-kind (6 `ClaimKind`) | `>=` | `0.95` | `LOCKED` |
 | `guardrail_v2_false_supported_rate` | Tỷ lệ claim không đạt nhưng bị gán nhầm `SUPPORTED` | `==` | `0.00` | `LOCKED` |
 
 ### 3.4 Tuần 8 — Options / Risks / What-if & Performance (`v1.2`)
 
 | Metric | Định nghĩa | Toán tử | Ngưỡng | Trạng thái |
 |---|---|---:|---:|---|
-| `application_support_rate` | Tỷ lệ `LegalApplication` claims được hỗ trợ đầy đủ bởi facts + rule + evidence | `>=` | `0.95` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| `unsupported_application_rate` | Tỷ lệ draft application claims không được hỗ trợ (trước/sau chặn) | `<=` | `0.02` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| `option_support_rate` | Tỷ lệ `DecisionOption` có provenance, condition, risk và assumption hợp lệ | `>=` | `0.95` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| `recommendation_support_rate` | Tỷ lệ recommendation/next-check đạt hedging policy & bounded action | `>=` | `0.95` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| `overclaim_rate` | Tỷ lệ phát ngôn khẳng định tuyệt đối thiếu điều kiện/giả định | `<=` | `0.02` | `DRAFT_PENDING_OWNER_SIGNOFF` |
+| `application_support_rate` | Tỷ lệ `LegalApplication` claims được hỗ trợ đầy đủ bởi facts + rule + evidence | `>=` | `0.95` | `LOCKED` |
+| `unsupported_application_rate` | Tỷ lệ draft application claims không được hỗ trợ (trước/sau chặn) | `<=` | `0.02` | `LOCKED` |
+| `option_support_rate` | Tỷ lệ `DecisionOption` có provenance, condition, risk và assumption hợp lệ | `>=` | `0.95` | `LOCKED` |
+| `recommendation_support_rate` | Tỷ lệ recommendation/next-check đạt hedging policy & bounded action | `>=` | `0.95` | `LOCKED` |
+| `overclaim_rate` | Tỷ lệ phát ngôn khẳng định tuyệt đối thiếu điều kiện/giả định | `<=` | `0.02` | `LOCKED` |
 | `what_if_hidden_assumption_count` | Số override tự suy diễn không do người dùng nêu rõ | `==` | `0` | `LOCKED` |
-| `case_analysis_cpu_p50_latency_ms` | Trung vị độ trễ end-to-end CPU cho 1 lượt `CASE_ANALYSIS` | `<=` | `20000` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| `case_analysis_cpu_p95_latency_ms` | P95 độ trễ end-to-end CPU cho 1 lượt `CASE_ANALYSIS` | `<=` | `45000` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| `max_llm_calls_per_case_turn` | Số LLM calls tối đa cho 1 lượt `CASE_ANALYSIS` (không tính retry lỗi) | `<=` | `3` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| `max_tool_calls_per_case_turn` | Số MCP tool calls tối đa theo `CaseAnalysisPolicy` | `<=` | `6` | `DRAFT_PENDING_OWNER_SIGNOFF` |
+| `case_analysis_cpu_p50_latency_ms` | Trung vị độ trễ end-to-end CPU cho 1 lượt `CASE_ANALYSIS` *(điều chỉnh từ `20000` lên `30000` cho phù hợp latency CPU đo thực tế `~16.2s` / 1 `search_labor_law` + LLM + guardrail)* | `<=` | `30000` | `LOCKED` |
+| `case_analysis_cpu_p95_latency_ms` | P95 độ trễ end-to-end CPU cho 1 lượt `CASE_ANALYSIS` *(điều chỉnh từ `45000` lên `60000`, nằm trong `workflow_timeout_seconds = 120s`)* | `<=` | `60000` | `LOCKED` |
+| `max_llm_calls_per_case_turn` | Số LLM calls tối đa cho 1 lượt `CASE_ANALYSIS` (không tính retry lỗi) | `<=` | `3` | `LOCKED` |
+| `max_tool_calls_per_case_turn` | Số MCP tool calls tối đa theo `CaseAnalysisPolicy` | `<=` | `6` | `LOCKED` |
 
 ---
 
@@ -181,7 +181,7 @@ Chủ dự án điền & chuyển trạng thái trong [thresholds_registry.json]
 | Release | Trạng thái đăng ký | Holdout dataset path | `dataset_sha256` | Commit khóa ngưỡng | Người phê duyệt | Ngày khóa |
 |---|---|---|---|---|---|---|
 | `v1.1` | `LOCKED` | `data/evaluation/decision_support/v1_1/` | *(chờ Tuần 4 freeze holdout)* | `82963b9babf5d301f74cca4a4eba9f9b06a59a69` | `project_owner (mrhao165-del)` | `2026-12-06` |
-| `v1.2` | `DRAFT_PENDING_OWNER_SIGNOFF` | `data/evaluation/decision_support/v1_2/` | *(chưa freeze)* | *(chưa)* | *(chưa)* | *(chưa)* |
+| `v1.2` | `LOCKED` | `data/evaluation/decision_support/v1_2/` | *(chờ Tuần 8 freeze holdout)* | `6891d0935aff0fc09183a0b2654d8197d8e5baa3` | `project_owner (mrhao165-del)` | `2026-12-06` |
 | `v1.3` | `DRAFT_PENDING_OWNER_SIGNOFF` | `data/evaluation/decision_support/v1_3/` | *(chưa freeze)* | *(chưa)* | *(chưa)* | *(chưa)* |
 | `v2.0` | `DRAFT_PENDING_OWNER_SIGNOFF` | `data/evaluation/decision_support/v2_0/` | *(chưa freeze)* | *(chưa)* | *(chưa)* | *(chưa)* |
 
@@ -190,3 +190,12 @@ Chủ dự án điền & chuyển trạng thái trong [thresholds_registry.json]
 - **Trạng thái:** `LOCKED` (signed off `2026-12-06T02:06:34Z` tại base commit `82963b9babf5d301f74cca4a4eba9f9b06a59a69`).
 - **Điều chỉnh trước khi khóa:** `source_span_accuracy` được điều chỉnh từ `0.98` (draft) xuống `0.95` để phản ánh độ lệch ranh giới dấu câu/khoảng trắng biên không làm sai nghĩa pháp lý, trong khi vẫn giữ cứng `rule_critical_facts_without_provenance == 0` và `hallucinated_fact_rate <= 0.05`.
 - **Ghi chú holdout dataset:** Holdout evaluation set tại `data/evaluation/decision_support/v1_1/` chưa freeze ở Tuần 3; `dataset_sha256` sẽ được ghi nhận vào Tuần 4 khi freeze holdout theo `release_checklists_and_templates.md`.
+
+### Bản ghi Pre-registration — Release `v1.2`
+
+- **Trạng thái:** `LOCKED` (signed off `2026-12-06T08:37:32Z` tại base commit `6891d0935aff0fc09183a0b2654d8197d8e5baa3` trước khi triển khai Tuần 5–8 và chạy holdout).
+- **Điều chỉnh trước khi khóa:**
+  - `case_analysis_cpu_p50_latency_ms`: điều chỉnh từ `20000` (draft) lên `30000` (30s) và `case_analysis_cpu_p95_latency_ms`: điều chỉnh từ `45000` (draft) lên `60000` (60s), dựa trên phép đo thực tế trên CPU (`~16.2s` cho 1 `search_labor_law` hybrid+rerank kèm 1–3 LLM calls và guardrail), vẫn nằm gọn trong `CaseAnalysisPolicy.workflow_timeout_seconds = 120s`.
+  - Bổ sung khóa `direct_qa_budget_unchanged == 3` (`LOCKED`) vào `thresholds_registry.json` để khớp 1-1 với bảng `v1.2`.
+  - Giữ nguyên 9 ngưỡng chất lượng/an toàn draft còn lại (`evidence_recall_at_budget >= 0.95`, `guardrail_v2_claim_status_accuracy >= 0.95`, `application_support_rate >= 0.95`, `unsupported_application_rate <= 0.02`, `option_support_rate >= 0.95`, `recommendation_support_rate >= 0.95`, `overclaim_rate <= 0.02`, `max_llm_calls_per_case_turn <= 3`, `max_tool_calls_per_case_turn <= 6`).
+- **Ghi chú holdout dataset:** Bộ fixture `data/evaluation/decision_support/v1_2/` bắt đầu bằng tập nháp chưa freeze (`frozen_final: false`); Tuần 8 sở hữu việc freeze holdout `v1_2` và ghi nhận `dataset_sha256`.

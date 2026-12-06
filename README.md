@@ -55,7 +55,7 @@ Browser
                  -> project-owned MCP stdio child: Legal Calculator
                       -> deterministic Article 20/35 rules
                  -> fail-closed citation / semantic guardrail
-            -> CASE_ANALYSIS -> finite Week-1 not-ready CaseGraph
+            -> CASE_ANALYSIS -> finite Week 4–5 CaseGraph (api wiring keeps executor disabled until v1.2 rules)
             -> OUT_OF_SCOPE -> bounded refusal
 ```
 
@@ -81,16 +81,20 @@ uses the outer composition `AssistantService -> RequestMode.DIRECT_QA -> existin
 
 `AgentIntent` and `WorkflowStatus` are unchanged v1.0 backend contracts; clarification remains an
 execution outcome, not an outer request mode. `agent/case_graph.py` implements the finite
-acyclic Week-4 `v1.1` LangGraph workflow (`normalize_input -> case_intake -> detect_missing_facts ->
-{build_clarification | refine_issues -> evidence_request_skeleton}`), wired via `AssistantService`
-and `api/dependencies.py` while keeping parameterless `CaseGraph()` fail-closed as
-`CASE_ANALYSIS_NOT_READY`. The `decision_support/` capability now includes typed Case Intake
-(`enums`, `issues`, `models`, `protocols`, `intake`), verified canonical chunk `issue_registry.py`,
-deterministic `missing_facts.py`, bounded Vietnamese `clarification.py`, and `issue_refinement.py`
-(`RefinedIssue` + `EvidenceRequestSkeleton`), paired with `evaluation/case_missing_facts.py`,
-`evaluation/case_refined_issues.py`, additive API fields (`request_mode`, `case_summary`), and UI
-Mode badge / CaseSummary / 300s timeout sync. No document analysis, case memory, temporal
-versioning, substantive decision rules, or additional MCP server is implemented. See the
+acyclic Week 4–5 LangGraph workflow (`normalize_input -> case_intake -> detect_missing_facts ->
+{build_clarification | refine_issues -> evidence_request_skeleton -> optional execute_evidence_plan}`),
+wired via `AssistantService` and `api/dependencies.py` while keeping parameterless `CaseGraph()`
+fail-closed as `CASE_ANALYSIS_NOT_READY` (and `api/dependencies.py` keeps `evidence_executor=None`
+pending Week 6–7 decision rules and Guardrail v2). The `decision_support/` capability now includes
+typed Case Intake (`enums`, `issues`, `models`, `protocols`, `intake`), verified canonical chunk
+`issue_registry.py`, deterministic `missing_facts.py`, bounded Vietnamese `clarification.py`,
+`issue_refinement.py` (`RefinedIssue` + `EvidenceRequestSkeleton`), separate `CaseAnalysisPolicy`
+(`policies.py`), and deterministic `evidence_plan.py`, paired with `agent/case_evidence_executor.py`
+and batched MCP session reuse (`execute_batch()`), `evaluation/case_missing_facts.py`,
+`evaluation/case_refined_issues.py`, `evaluation/case_evidence_plan.py`, additive API fields
+(`request_mode`, `case_summary`), and UI Mode badge / CaseSummary / 300s timeout sync. No document
+analysis, case memory, temporal versioning, substantive decision rules, or additional MCP server is
+implemented. See the
 [Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md),
 [v1.1 release notes](docs/releases/v1_1_release_notes.md), and
 [v1.1–v2.0 Decision Support specs and roadmap](docs/decision_support/README.md).

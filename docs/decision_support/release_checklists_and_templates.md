@@ -31,14 +31,14 @@
 - [x] **Frontend v1.1 (offline gates):** Có Mode badge tự động (*Tra cứu điều luật / Phân tích tình huống / Ngoài phạm vi*), hiển thị known/missing facts (`UNVERIFIED`), `Route` có `'CASE_ANALYSIS'`, `timeoutMs=300_000` đồng bộ, `typecheck`/`lint`/`test`/`build`/`npm audit` PASS (không đổi SHA-256 `frontend/package-lock.json`); *(live browser E2E trên stack Docker chưa chạy)*.
 - [ ] **Dataset & Manifest:** *(Đã bổ sung `case_intake_holdout_draft.jsonl`, `case_workflow_eval_v1_1.jsonl`, `case_intake_holdout_review_packet.csv` (đã ghi project-author AI-assisted pre-review: 8 PASS / 4 CORRECTED; chưa có independent review), và báo cáo offline `evaluation/results/decision_support/v1_1/offline_workflow_verification.json`; còn mở bước **independent human review 100%** và ghi `dataset_sha256` trước khi freeze holdout chính thức.)*
 
-### 2.2 Release `v1.2` (Cuối Tuần 8 — Giai đoạn B)
-- [ ] **ADR:** Đã tạo & phê duyệt `docs/architecture/adr_guardrail_v2_provenance.md`.
-- [ ] **Threshold Sign-off:** Đã khóa `releases.v1_2` trước holdout.
-- [ ] **Evidence Plan & MCP:** `CaseAnalysisPolicy` tách riêng (Direct-QA giữ `max_tool_calls=3`), **`unauthorized_tool_request_count == 0`**, benchmark MCP session reuse đã ghi nhận.
-- [ ] **Decision Rules:** **100%** active rules có `VersionedLegalBasis` + `content_sha256` + `review_status == REVIEWED_ACTIVE`; `0` LLM call trong rule application; compatibility contract có test.
-- [ ] **Guardrail v2:** Đủ 6 `ClaimKind` & 5 `ProvenanceRef`, tái sử dụng `CitationGuardrailService` cho `LEGAL`, **`unsupported_application_claim_released == 0`**, `guardrail_v2_false_supported_rate == 0`.
-- [ ] **Options / What-if:** `what_if_hidden_assumption_count == 0`, đạt hedging policy, UI hiển thị đủ known/missing facts, issues, căn cứ, application, options, risks, next checks.
-- [ ] **Performance:** Báo cáo p50/p95 CPU latency, `llm_calls/request`, `tool_calls/request` nằm trong release budget.
+### 2.2 Release `v1.2` (Tuần 5–8 — Giai đoạn B)
+- [ ] **ADR:** Đã tạo & phê duyệt `docs/architecture/adr_guardrail_v2_provenance.md` *(Tuần 7)*.
+- [x] **Threshold Sign-off:** Chủ dự án đã duyệt & khóa `releases.v1_2` trong [thresholds_registry.json](thresholds_registry.json) tại commit `6891d09` trước khi triển khai Tuần 5–8 & chạy holdout.
+- [x] **Evidence Plan & MCP (Tuần 5 offline):** `CaseAnalysisPolicy` tách riêng (Direct-QA giữ `max_tool_calls=3`), **`unauthorized_tool_request_count == 0`**, `evidence_plan_validity_rate == 1.0`, `evidence_recall_at_budget == 1.0` trên fixture nháp `v1_2`, `execute_batch()` & benchmark MCP session reuse đã ghi nhận tại `evaluation/results/decision_support/v1_2/`.
+- [ ] **Decision Rules (Tuần 6):** **100%** active rules có `VersionedLegalBasis` + `content_sha256` + `review_status == REVIEWED_ACTIVE`; `0` LLM call trong rule application; compatibility contract có test.
+- [ ] **Guardrail v2 (Tuần 7):** Đủ 6 `ClaimKind` & 5 `ProvenanceRef`, tái sử dụng `CitationGuardrailService` cho `LEGAL`, **`unsupported_application_claim_released == 0`**, `guardrail_v2_false_supported_rate == 0`.
+- [ ] **Options / What-if (Tuần 8):** `what_if_hidden_assumption_count == 0`, đạt hedging policy, UI hiển thị đủ known/missing facts, issues, căn cứ, application, options, risks, next checks.
+- [ ] **Performance (Tuần 8 end-to-end live):** Báo cáo p50/p95 CPU latency, `llm_calls/request`, `tool_calls/request` trên frozen holdout nằm trong release budget (`p50 <= 30000 ms`, `p95 <= 60000 ms`).
 
 ### 2.3 Release `v1.3` (Cuối Tuần 12 — Giai đoạn C)
 - [ ] **ADR:** Đã tạo & phê duyệt `docs/architecture/adr_document_analysis_boundary.md`; cập nhật `AGENTS.md` & `repository_structure.md`.

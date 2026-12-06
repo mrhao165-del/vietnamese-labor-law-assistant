@@ -756,7 +756,12 @@ class AgentService:
                         )
                     )
                     retrieval_ids.append(str(item["chunk_id"]))
-        registry = CanonicalSourceRegistry(get_settings().guardrail_canonical_source_path)
+        existing_registry = getattr(self.guardrail_service, "registry", None)
+        registry = (
+            existing_registry
+            if existing_registry is not None and callable(getattr(existing_registry, "get", None))
+            else CanonicalSourceRegistry(get_settings().guardrail_canonical_source_path)
+        )
         for response in (state.get("calculator_result") or {}).get("responses", []):
             for basis in response.get("data", {}).get("legal_basis", []):
                 chunk = registry.get(basis.get("source_chunk_id", ""))

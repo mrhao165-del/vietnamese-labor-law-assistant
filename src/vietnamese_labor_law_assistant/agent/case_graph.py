@@ -1,11 +1,12 @@
-"""Finite, fail-closed Week-4 case-analysis LangGraph orchestration boundary."""
+"""Finite, fail-closed Week 4–5 case-analysis LangGraph orchestration boundary."""
 
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from enum import StrEnum
-from typing import Literal, TypedDict
+from typing import Literal, Protocol, TypedDict
 
 import structlog
 from langgraph.graph import END, START, StateGraph
@@ -15,6 +16,10 @@ from vietnamese_labor_law_assistant.decision_support.clarification import (
     ClarificationPlan,
     build_clarification_plan,
     contains_premature_conclusion,
+)
+from vietnamese_labor_law_assistant.decision_support.evidence_plan import (
+    EvidencePlan,
+    build_evidence_plan,
 )
 from vietnamese_labor_law_assistant.decision_support.intake import (
     CaseIntakeError,
@@ -48,7 +53,10 @@ from vietnamese_labor_law_assistant.decision_support.models import (
     CaseIntakeInput,
     CaseIntakeResult,
 )
+from vietnamese_labor_law_assistant.decision_support.policies import CaseAnalysisPolicy
 from vietnamese_labor_law_assistant.decision_support.protocols import CaseIntakeExtractor
+
+from .case_evidence_executor import CaseEvidenceBundle, CaseExecutionTelemetry
 
 _NOT_READY_MESSAGE = (
     "Chức năng phân tích vụ việc chưa sẵn sàng; hệ thống không đưa ra kết luận pháp lý."
@@ -64,8 +72,19 @@ _NO_SUPPORTED_ISSUES_MESSAGE = (
 )
 
 
+class CaseEvidenceRunner(Protocol):
+    """Port executing a validated EvidencePlan without tying CaseGraph to transport details."""
+
+    async def execute(
+        self,
+        plan: EvidencePlan,
+        *,
+        request_id: str,
+    ) -> CaseEvidenceBundle: ...
+
+
 class CaseAnalysisStatus(StrEnum):
-    """Finite terminal outcomes for Week-4 case-analysis orchestration."""
+    """Finite terminal outcomes for Week 4–5 case-analysis orchestration."""
 
     CASE_ANALYSIS_NOT_READY = "CASE_ANALYSIS_NOT_READY"
     CASE_INTAKE_FAILED = "CASE_INTAKE_FAILED"
@@ -89,6 +108,9 @@ class CaseAnalysisResult(BaseModel):
     refined_issues: tuple[RefinedIssue, ...] = ()
     clarification_plan: ClarificationPlan | None = None
     evidence_skeleton: EvidenceRequestSkeleton | None = None
+    evidence_plan: EvidencePlan | None = None
+    evidence_bundle: CaseEvidenceBundle | None = None
+    telemetry: CaseExecutionTelemetry | None = None
 
     @model_validator(mode="after")
     def populate_default_reason_code(self) -> CaseAnalysisResult:
@@ -99,7 +121,7 @@ class CaseAnalysisResult(BaseModel):
 
 
 class CaseAnalysisState(TypedDict, total=False):
-    """Finite acyclic state carried across the Week-4 LangGraph pipeline."""
+    """Finite acyclic state carried across the Week 4–5 case-analysis LangGraph pipeline."""
 
     request_id: str
     question: str
@@ -115,32 +137,85 @@ class CaseAnalysisState(TypedDict, total=False):
     clarification_plan: ClarificationPlan | None
     refined_issues: list[RefinedIssue]
     evidence_skeleton: EvidenceRequestSkeleton | None
+    evidence_plan: EvidencePlan | None
+    evidence_bundle: CaseEvidenceBundle | None
+    workflow_started: float
+    node_timings_ms: dict[str, float]
+    llm_call_count: int
+    telemetry: CaseExecutionTelemetry | None
+
+
+def _updated_timings(state: CaseAnalysisState, node_name: str, started: float) -> dict[str, float]:
+    timings = dict(state.get("node_timings_ms") or {})
+    timings[node_name] = round((time.perf_counter() - started) * 1000.0, 3)
+    return timings
+
+
+def _remaining_timeout(state: CaseAnalysisState, total: float | None) -> float | None:
+    if total is None:
+        return None
+    started = state.get("workflow_started")
+    if started is None:
+        return total
+    return total - (time.perf_counter() - float(started))
 
 
 def build_case_graph(
     extractor: CaseIntakeExtractor | None = None,
     registry: IssueRegistry | None = None,
     *,
+    policy: CaseAnalysisPolicy | None = None,
+    evidence_executor: CaseEvidenceRunner | None = None,
     workflow_timeout_seconds: float | None = None,
-    max_input_length: int = 4000,
-    max_questions_per_round: int = 3,
+    max_input_length: int | None = None,
+    max_questions_per_round: int | None = None,
 ) -> StateGraph[CaseAnalysisState]:
-    """Build the finite acyclic Week-4 case-analysis LangGraph workflow."""
+    """Build the finite acyclic Week 4–5 case-analysis LangGraph workflow."""
     active_registry = default_issue_registry() if registry is None else registry
+    active_policy = CaseAnalysisPolicy() if policy is None else policy
+    effective_max_input = (
+        max_input_length if max_input_length is not None else active_policy.max_input_length
+    )
+    effective_max_questions = (
+        max_questions_per_round
+        if max_questions_per_round is not None
+        else active_policy.max_clarification_questions
+    )
+    effective_timeout = (
+        workflow_timeout_seconds
+        if workflow_timeout_seconds is not None
+        else (active_policy.workflow_timeout_seconds if policy is not None else None)
+    )
     logger = structlog.get_logger(__name__)
 
     async def normalize_input(state: CaseAnalysisState) -> dict[str, object]:
-        normalized = " ".join(str(state.get("question", "")).split())[:max_input_length]
+        started = time.perf_counter()
+        workflow_started = state.get("workflow_started")
+        effective_start = started if workflow_started is None else float(workflow_started)
+        normalized = " ".join(str(state.get("question", "")).split())[:effective_max_input]
+        timings = _updated_timings(state, "normalize_input", started)
         if extractor is None:
-            return {"normalized_question": normalized, "outcome": "not_ready"}
+            return {
+                "normalized_question": normalized,
+                "workflow_started": effective_start,
+                "outcome": "not_ready",
+                "node_timings_ms": timings,
+            }
         if not normalized:
             return {
                 "normalized_question": "",
+                "workflow_started": effective_start,
                 "outcome": "fail_closed",
                 "reason_code": "CASE_INTAKE_INVALID_INPUT",
                 "message": _SAFE_FAIL_MESSAGE,
+                "node_timings_ms": timings,
             }
-        return {"normalized_question": normalized, "outcome": "ok"}
+        return {
+            "normalized_question": normalized,
+            "workflow_started": effective_start,
+            "outcome": "ok",
+            "node_timings_ms": timings,
+        }
 
     def route_after_normalize(
         state: CaseAnalysisState,
@@ -153,15 +228,17 @@ def build_case_graph(
         return "case_intake"
 
     async def not_ready(state: CaseAnalysisState) -> dict[str, object]:
-        del state
+        started = time.perf_counter()
         return {
             "status": CaseAnalysisStatus.CASE_ANALYSIS_NOT_READY.value,
             "reason_code": CaseAnalysisStatus.CASE_ANALYSIS_NOT_READY.value,
             "message": _NOT_READY_MESSAGE,
+            "node_timings_ms": _updated_timings(state, "not_ready", started),
         }
 
     async def case_intake(state: CaseAnalysisState) -> dict[str, object]:
         assert extractor is not None
+        started = time.perf_counter()
         request_id = str(state.get("request_id", "")).strip()
         normalized_question = str(state.get("normalized_question", "")).strip()
         if not request_id or not normalized_question:
@@ -169,16 +246,28 @@ def build_case_graph(
                 "outcome": "fail_closed",
                 "reason_code": "CASE_INTAKE_INVALID_INPUT",
                 "message": _SAFE_FAIL_MESSAGE,
+                "node_timings_ms": _updated_timings(state, "case_intake", started),
             }
         case_input = CaseIntakeInput(
             source_text=normalized_question,
             source_ref=f"user_message:{request_id}",
         )
+        llm_calls = int(state.get("llm_call_count", 0)) + 1
+        remaining = _remaining_timeout(state, effective_timeout)
+        if remaining is not None and remaining <= 0.0:
+            logger.warning("case_graph_intake_failed", reason_code="CASE_INTAKE_TIMEOUT")
+            return {
+                "outcome": "fail_closed",
+                "reason_code": "CASE_INTAKE_TIMEOUT",
+                "message": _SAFE_FAIL_MESSAGE,
+                "llm_call_count": llm_calls,
+                "node_timings_ms": _updated_timings(state, "case_intake", started),
+            }
         try:
             coro = extractor.extract(case_input)
             raw_result = (
-                await asyncio.wait_for(coro, timeout=workflow_timeout_seconds)
-                if workflow_timeout_seconds is not None
+                await asyncio.wait_for(coro, timeout=remaining)
+                if remaining is not None
                 else await coro
             )
             validated = validate_case_intake_result(case_input, raw_result)
@@ -188,6 +277,8 @@ def build_case_graph(
                 "outcome": "fail_closed",
                 "reason_code": exc.reason,
                 "message": _SAFE_FAIL_MESSAGE,
+                "llm_call_count": llm_calls,
+                "node_timings_ms": _updated_timings(state, "case_intake", started),
             }
         except TimeoutError:
             logger.warning("case_graph_intake_failed", reason_code="CASE_INTAKE_TIMEOUT")
@@ -195,6 +286,8 @@ def build_case_graph(
                 "outcome": "fail_closed",
                 "reason_code": "CASE_INTAKE_TIMEOUT",
                 "message": _SAFE_FAIL_MESSAGE,
+                "llm_call_count": llm_calls,
+                "node_timings_ms": _updated_timings(state, "case_intake", started),
             }
         except (ValueError, ValidationError) as exc:
             logger.warning(
@@ -206,6 +299,8 @@ def build_case_graph(
                 "outcome": "fail_closed",
                 "reason_code": "CASE_INTAKE_SOURCE_INVALID",
                 "message": _SAFE_FAIL_MESSAGE,
+                "llm_call_count": llm_calls,
+                "node_timings_ms": _updated_timings(state, "case_intake", started),
             }
         except Exception as exc:
             logger.warning(
@@ -217,11 +312,24 @@ def build_case_graph(
                 "outcome": "fail_closed",
                 "reason_code": "CASE_INTAKE_UNEXPECTED_ERROR",
                 "message": _SAFE_FAIL_MESSAGE,
+                "llm_call_count": llm_calls,
+                "node_timings_ms": _updated_timings(state, "case_intake", started),
             }
 
+        timings = _updated_timings(state, "case_intake", started)
         if not validated.candidate_issues:
-            return {"outcome": "no_supported_issues", "intake_result": validated}
-        return {"outcome": "has_issues", "intake_result": validated}
+            return {
+                "outcome": "no_supported_issues",
+                "intake_result": validated,
+                "llm_call_count": llm_calls,
+                "node_timings_ms": timings,
+            }
+        return {
+            "outcome": "has_issues",
+            "intake_result": validated,
+            "llm_call_count": llm_calls,
+            "node_timings_ms": timings,
+        }
 
     def route_after_intake(
         state: CaseAnalysisState,
@@ -234,27 +342,32 @@ def build_case_graph(
         return "detect_missing_facts"
 
     async def fail_closed(state: CaseAnalysisState) -> dict[str, object]:
+        started = time.perf_counter()
         return {
             "status": CaseAnalysisStatus.CASE_INTAKE_FAILED.value,
             "reason_code": str(state.get("reason_code") or "CASE_INTAKE_FAILED"),
             "message": str(state.get("message") or _SAFE_FAIL_MESSAGE),
+            "node_timings_ms": _updated_timings(state, "fail_closed", started),
         }
 
     async def no_supported_issues(state: CaseAnalysisState) -> dict[str, object]:
-        del state
+        started = time.perf_counter()
         return {
             "status": CaseAnalysisStatus.NO_SUPPORTED_ISSUES.value,
             "reason_code": CaseAnalysisStatus.NO_SUPPORTED_ISSUES.value,
             "message": _NO_SUPPORTED_ISSUES_MESSAGE,
+            "node_timings_ms": _updated_timings(state, "no_supported_issues", started),
         }
 
     async def detect_missing_facts_node(state: CaseAnalysisState) -> dict[str, object]:
+        started = time.perf_counter()
         intake = state.get("intake_result")
         if intake is None:
             return {
                 "outcome": "fail_closed",
                 "reason_code": "CASE_INTAKE_UNEXPECTED_ERROR",
                 "message": _SAFE_FAIL_MESSAGE,
+                "node_timings_ms": _updated_timings(state, "detect_missing_facts", started),
             }
         report = detect_missing_facts(intake, active_registry)
         filtered_report = clarification_report_for_unresolved_issues(
@@ -265,6 +378,7 @@ def build_case_graph(
             "missing_report": report,
             "public_missing_report": filtered_report,
             "outcome": "clarification" if clarify_needed else "refine",
+            "node_timings_ms": _updated_timings(state, "detect_missing_facts", started),
         }
 
     def route_after_missing_facts(
@@ -278,6 +392,7 @@ def build_case_graph(
         return "refine_issues"
 
     async def build_clarification_node(state: CaseAnalysisState) -> dict[str, object]:
+        started = time.perf_counter()
         intake = state.get("intake_result")
         report = state.get("missing_report")
         if intake is None or report is None:
@@ -285,6 +400,7 @@ def build_case_graph(
                 "status": CaseAnalysisStatus.CASE_INTAKE_FAILED.value,
                 "reason_code": "CASE_INTAKE_UNEXPECTED_ERROR",
                 "message": _SAFE_FAIL_MESSAGE,
+                "node_timings_ms": _updated_timings(state, "build_clarification", started),
             }
         filtered_report = clarification_report_for_unresolved_issues(
             intake, report, active_registry
@@ -294,15 +410,17 @@ def build_case_graph(
             filtered_report,
             registry=active_registry,
             previously_asked_fact_keys=prior_keys,
-            max_questions_per_round=max_questions_per_round,
+            max_questions_per_round=effective_max_questions,
         )
         refined = list(refine_issues(intake, report, active_registry))
         message = plan.formatted_message_vi or _SAFE_FAIL_MESSAGE
+        timings = _updated_timings(state, "build_clarification", started)
         if contains_premature_conclusion(message):
             return {
                 "status": CaseAnalysisStatus.CASE_INTAKE_FAILED.value,
                 "reason_code": "PREMATURE_CONCLUSION_BLOCKED",
                 "message": _SAFE_FAIL_MESSAGE,
+                "node_timings_ms": timings,
             }
         return {
             "status": CaseAnalysisStatus.CLARIFICATION_REQUIRED.value,
@@ -312,17 +430,25 @@ def build_case_graph(
             "clarification_plan": plan,
             "refined_issues": refined,
             "message": message,
+            "node_timings_ms": timings,
         }
 
     async def refine_issues_node(state: CaseAnalysisState) -> dict[str, object]:
+        started = time.perf_counter()
         intake = state.get("intake_result")
         report = state.get("missing_report")
+        timings = _updated_timings(state, "refine_issues", started)
         if intake is None or report is None:
-            return {"refined_issues": [], "outcome": "fail_closed"}
+            return {"refined_issues": [], "outcome": "fail_closed", "node_timings_ms": timings}
         refined = list(refine_issues(intake, report, active_registry))
-        return {"refined_issues": refined, "outcome": "skeleton"}
+        return {
+            "refined_issues": refined,
+            "outcome": "skeleton",
+            "node_timings_ms": _updated_timings(state, "refine_issues", started),
+        }
 
     async def evidence_request_skeleton_node(state: CaseAnalysisState) -> dict[str, object]:
+        started = time.perf_counter()
         intake = state.get("intake_result")
         report = state.get("missing_report")
         refined = state.get("refined_issues", [])
@@ -331,6 +457,8 @@ def build_case_graph(
                 "status": CaseAnalysisStatus.CASE_INTAKE_FAILED.value,
                 "reason_code": "CASE_INTAKE_UNEXPECTED_ERROR",
                 "message": _SAFE_FAIL_MESSAGE,
+                "outcome": "done",
+                "node_timings_ms": _updated_timings(state, "evidence_request_skeleton", started),
             }
         filtered = clarification_report_for_unresolved_issues(intake, report, active_registry)
         for item in refined:
@@ -338,18 +466,101 @@ def build_case_graph(
                 assert_no_critical_fact_leakage(filtered, item.issue_code)
 
         skeleton = build_evidence_request_skeleton(intake, report, refined, active_registry)
+        evidence_plan = build_evidence_plan(
+            intake,
+            refined,
+            registry=active_registry,
+            policy=active_policy,
+        )
         message = format_evidence_skeleton_message_vi(intake, refined, skeleton)
+        timings = _updated_timings(state, "evidence_request_skeleton", started)
         if contains_premature_conclusion(message):
             return {
                 "status": CaseAnalysisStatus.CASE_INTAKE_FAILED.value,
                 "reason_code": "PREMATURE_CONCLUSION_BLOCKED",
                 "message": _SAFE_FAIL_MESSAGE,
+                "outcome": "done",
+                "node_timings_ms": timings,
             }
+        next_step = (
+            "execute_evidence" if evidence_executor is not None and evidence_plan.items else "done"
+        )
         return {
             "status": CaseAnalysisStatus.EVIDENCE_SKELETON_READY.value,
             "reason_code": skeleton.execution_deferred_reason,
             "evidence_skeleton": skeleton,
+            "evidence_plan": evidence_plan,
+            "outcome": next_step,
             "message": message,
+            "node_timings_ms": timings,
+        }
+
+    def route_after_skeleton(
+        state: CaseAnalysisState,
+    ) -> Literal["execute_evidence_plan", "__end__"]:
+        if state.get("outcome") == "execute_evidence":
+            return "execute_evidence_plan"
+        return "__end__"
+
+    async def execute_evidence_plan_node(state: CaseAnalysisState) -> dict[str, object]:
+        assert evidence_executor is not None
+        started = time.perf_counter()
+        request_id = str(state.get("request_id", "")).strip()
+        plan = state.get("evidence_plan")
+        if not request_id or plan is None:
+            return {
+                "reason_code": "EVIDENCE_EXECUTION_INVALID_STATE",
+                "node_timings_ms": _updated_timings(state, "execute_evidence_plan", started),
+            }
+        remaining = _remaining_timeout(state, effective_timeout)
+        if remaining is not None and remaining <= 0.0:
+            logger.warning("case_graph_evidence_execution_failed", reason_code="TIMEOUT")
+            return {
+                "reason_code": "EVIDENCE_EXECUTION_TIMEOUT",
+                "node_timings_ms": _updated_timings(state, "execute_evidence_plan", started),
+            }
+        try:
+            coro = evidence_executor.execute(plan, request_id=request_id)
+            bundle = (
+                await asyncio.wait_for(coro, timeout=remaining)
+                if remaining is not None
+                else await coro
+            )
+        except TimeoutError:
+            logger.warning("case_graph_evidence_execution_failed", reason_code="TIMEOUT")
+            return {
+                "reason_code": "EVIDENCE_EXECUTION_TIMEOUT",
+                "node_timings_ms": _updated_timings(state, "execute_evidence_plan", started),
+            }
+        except Exception as exc:
+            logger.warning(
+                "case_graph_evidence_execution_failed",
+                reason_code="ERROR",
+                exception_type=type(exc).__name__,
+            )
+            return {
+                "reason_code": "EVIDENCE_EXECUTION_ERROR",
+                "node_timings_ms": _updated_timings(state, "execute_evidence_plan", started),
+            }
+
+        timings = _updated_timings(state, "execute_evidence_plan", started)
+        merged_telemetry = bundle.telemetry.model_copy(
+            update={
+                "node_timings_ms": timings,
+                "llm_call_count": int(state.get("llm_call_count", 0)),
+            }
+        )
+        merged_bundle = bundle.model_copy(update={"telemetry": merged_telemetry})
+        reason = (
+            "EVIDENCE_COLLECTED_PENDING_RULES_V1_2"
+            if merged_bundle.all_required_succeeded
+            else "EVIDENCE_EXECUTION_INCOMPLETE"
+        )
+        return {
+            "evidence_bundle": merged_bundle,
+            "telemetry": merged_telemetry,
+            "reason_code": reason,
+            "node_timings_ms": timings,
         }
 
     graph = StateGraph(CaseAnalysisState)
@@ -362,6 +573,7 @@ def build_case_graph(
     graph.add_node("build_clarification", build_clarification_node)
     graph.add_node("refine_issues", refine_issues_node)
     graph.add_node("evidence_request_skeleton", evidence_request_skeleton_node)
+    graph.add_node("execute_evidence_plan", execute_evidence_plan_node)
 
     graph.add_edge(START, "normalize_input")
     graph.add_conditional_edges(
@@ -396,27 +608,41 @@ def build_case_graph(
     )
     graph.add_edge("build_clarification", END)
     graph.add_edge("refine_issues", "evidence_request_skeleton")
-    graph.add_edge("evidence_request_skeleton", END)
+    graph.add_conditional_edges(
+        "evidence_request_skeleton",
+        route_after_skeleton,
+        {
+            "execute_evidence_plan": "execute_evidence_plan",
+            "__end__": END,
+        },
+    )
+    graph.add_edge("execute_evidence_plan", END)
     return graph
 
 
 class CaseGraph:
-    """Finite orchestration over bounded Week 2–4 case-intake and refinement stages."""
+    """Finite orchestration over bounded Week 2–5 case-intake, refinement, and plan stages."""
 
     def __init__(
         self,
         extractor: CaseIntakeExtractor | None = None,
         registry: IssueRegistry | None = None,
         *,
+        policy: CaseAnalysisPolicy | None = None,
+        evidence_executor: CaseEvidenceRunner | None = None,
         workflow_timeout_seconds: float | None = None,
-        max_input_length: int = 4000,
-        max_questions_per_round: int = 3,
+        max_input_length: int | None = None,
+        max_questions_per_round: int | None = None,
     ) -> None:
         self.extractor = extractor
         self.registry = default_issue_registry() if registry is None else registry
+        self.policy = CaseAnalysisPolicy() if policy is None else policy
+        self.evidence_executor = evidence_executor
         self.graph = build_case_graph(
             extractor=extractor,
             registry=self.registry,
+            policy=self.policy,
+            evidence_executor=evidence_executor,
             workflow_timeout_seconds=workflow_timeout_seconds,
             max_input_length=max_input_length,
             max_questions_per_round=max_questions_per_round,
@@ -438,12 +664,21 @@ class CaseGraph:
                 "status": "",
                 "reason_code": "",
                 "message": "",
+                "workflow_started": time.perf_counter(),
+                "node_timings_ms": {},
+                "llm_call_count": 0,
             }
         )
         intake: CaseIntakeResult | None = completed.get("intake_result")
         report: MissingFactReport | None = completed.get("public_missing_report") or completed.get(
             "missing_report"
         )
+        telemetry: CaseExecutionTelemetry | None = completed.get("telemetry")
+        if telemetry is None:
+            telemetry = CaseExecutionTelemetry(
+                node_timings_ms=dict(completed.get("node_timings_ms") or {}),
+                llm_call_count=int(completed.get("llm_call_count", 0)),
+            )
         return CaseAnalysisResult(
             request_id=request_id,
             status=CaseAnalysisStatus(completed["status"]),
@@ -455,4 +690,7 @@ class CaseGraph:
             refined_issues=tuple(completed.get("refined_issues", ())),
             clarification_plan=completed.get("clarification_plan"),
             evidence_skeleton=completed.get("evidence_skeleton"),
+            evidence_plan=completed.get("evidence_plan"),
+            evidence_bundle=completed.get("evidence_bundle"),
+            telemetry=telemetry,
         )

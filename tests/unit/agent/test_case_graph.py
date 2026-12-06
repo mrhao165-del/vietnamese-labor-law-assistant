@@ -398,3 +398,152 @@ def test_case_graph_has_no_capability_or_mcp_dependencies() -> None:
         "DecisionRule",
     ):
         assert prohibited not in source
+
+
+@pytest.mark.asyncio
+async def test_case_graph_populates_week5_evidence_plan_and_optional_runner_safely() -> None:
+    from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
+        CaseEvidenceBundle,
+        CaseExecutionTelemetry,
+    )
+    from vietnamese_labor_law_assistant.decision_support.evidence_plan import EvidencePlan
+    from vietnamese_labor_law_assistant.decision_support.policies import EvidenceToolName
+
+    async def _active_contract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        return CaseIntakeResult(
+            facts=[
+                _grounded_fact(
+                    case_input.source_text,
+                    "xác định thời hạn",
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="TEXT",
+                    normalized_value="FIXED_TERM",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "2025-01-01",
+                    fact_id="CF-2",
+                    fact_key="CONTRACT_START_DATE",
+                    fact_type="DATE",
+                    normalized_value="2025-01-01",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "2026-01-01",
+                    fact_id="CF-3",
+                    fact_key="CONTRACT_END_DATE",
+                    fact_type="DATE",
+                    normalized_value="2026-01-01",
+                    source_ref=case_input.source_ref,
+                ),
+            ],
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+        )
+
+    prompt = "Tôi ký hợp đồng xác định thời hạn từ 2025-01-01 đến 2026-01-01."
+    plan_only = await CaseGraph(extractor=_ScriptedExtractor(_active_contract)).run(prompt)
+    assert plan_only.evidence_plan is not None
+    assert [i.tool_name for i in plan_only.evidence_plan.items] == [
+        EvidenceToolName.CALCULATE_CONTRACT_DURATION,
+        EvidenceToolName.GET_CLAUSE,
+    ]
+    assert plan_only.evidence_bundle is None
+    assert plan_only.telemetry is not None
+    assert plan_only.telemetry.llm_call_count == 1
+    assert "evidence_request_skeleton" in plan_only.telemetry.node_timings_ms
+
+    class _StubRunner:
+        async def execute(self, plan: EvidencePlan, *, request_id: str) -> CaseEvidenceBundle:
+            return CaseEvidenceBundle(
+                request_id=request_id,
+                plan=plan,
+                telemetry=CaseExecutionTelemetry(tool_count=len(plan.items)),
+                all_required_succeeded=True,
+            )
+
+    with_runner = await CaseGraph(
+        extractor=_ScriptedExtractor(_active_contract),
+        evidence_executor=_StubRunner(),
+    ).run(prompt)
+    assert with_runner.status is CaseAnalysisStatus.EVIDENCE_SKELETON_READY
+    assert with_runner.reason_code == "EVIDENCE_COLLECTED_PENDING_RULES_V1_2"
+    assert with_runner.evidence_bundle is not None
+    assert with_runner.telemetry is not None
+    assert "execute_evidence_plan" in with_runner.telemetry.node_timings_ms
+
+    class _BoomRunner:
+        async def execute(self, plan: EvidencePlan, *, request_id: str) -> CaseEvidenceBundle:
+            del plan, request_id
+            raise RuntimeError("SECRET_INTERNAL_STACK")
+
+    failed_runner = await CaseGraph(
+        extractor=_ScriptedExtractor(_active_contract),
+        evidence_executor=_BoomRunner(),
+    ).run(prompt)
+    assert failed_runner.status is CaseAnalysisStatus.EVIDENCE_SKELETON_READY
+    assert failed_runner.reason_code == "EVIDENCE_EXECUTION_ERROR"
+    assert "SECRET_INTERNAL_STACK" not in failed_runner.message
+
+
+@pytest.mark.asyncio
+async def test_case_graph_enforces_cumulative_workflow_timeout_across_stages() -> None:
+    from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
+        CaseEvidenceBundle,
+        CaseExecutionTelemetry,
+    )
+    from vietnamese_labor_law_assistant.decision_support.evidence_plan import EvidencePlan
+
+    async def _moderately_slow_extract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        await asyncio.sleep(0.05)
+        return CaseIntakeResult(
+            facts=[
+                _grounded_fact(
+                    case_input.source_text,
+                    "xác định thời hạn",
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="TEXT",
+                    normalized_value="FIXED_TERM",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "2025-01-01",
+                    fact_id="CF-2",
+                    fact_key="CONTRACT_START_DATE",
+                    fact_type="DATE",
+                    normalized_value="2025-01-01",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "2026-01-01",
+                    fact_id="CF-3",
+                    fact_key="CONTRACT_END_DATE",
+                    fact_type="DATE",
+                    normalized_value="2026-01-01",
+                    source_ref=case_input.source_ref,
+                ),
+            ],
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+        )
+
+    class _SlowRunner:
+        async def execute(self, plan: EvidencePlan, *, request_id: str) -> CaseEvidenceBundle:
+            await asyncio.sleep(0.15)
+            return CaseEvidenceBundle(
+                request_id=request_id,
+                plan=plan,
+                telemetry=CaseExecutionTelemetry(),
+            )
+
+    res = await CaseGraph(
+        extractor=_ScriptedExtractor(_moderately_slow_extract),
+        evidence_executor=_SlowRunner(),
+        workflow_timeout_seconds=0.09,
+    ).run("Tôi ký hợp đồng xác định thời hạn từ 2025-01-01 đến 2026-01-01.")
+    assert res.status is CaseAnalysisStatus.EVIDENCE_SKELETON_READY
+    assert res.reason_code == "EVIDENCE_EXECUTION_TIMEOUT"

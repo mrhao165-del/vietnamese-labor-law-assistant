@@ -1334,3 +1334,57 @@ async def test_claim_guardrail_timeout_fails_closed(monkeypatch: pytest.MonkeyPa
         "status": "INSUFFICIENT_CONTEXT",
         "reason": "GUARDRAIL_TIMEOUT",
     }
+
+
+def test_guardrail_evidence_reuses_guardrail_service_registry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pathlib
+
+    from vietnamese_labor_law_assistant.guardrails.source_registry import CanonicalSourceRegistry
+
+    registry_path = pathlib.Path("data/processed/labor_law_clauses.jsonl")
+    real_registry = CanonicalSourceRegistry(registry_path)
+
+    class _GuardrailStub:
+        registry = real_registry
+
+    workflow = service(retrieval_output())
+    monkeypatch.setattr(workflow, "guardrail_service", _GuardrailStub())
+
+    class _UnexpectedRegistry:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            del args, kwargs
+            raise AssertionError("Expected reuse of self.guardrail_service.registry")
+
+    monkeypatch.setattr(
+        "vietnamese_labor_law_assistant.agent.service.CanonicalSourceRegistry",
+        _UnexpectedRegistry,
+    )
+    retained = workflow._guardrail_evidence(
+        {
+            "retrieval_result": {"responses": []},
+            "calculator_result": {
+                "responses": [
+                    {
+                        "data": {
+                            "legal_basis": [
+                                {"source_chunk_id": "ll_6af59ba448952c1c927978713d34d984"}
+                            ]
+                        }
+                    }
+                ]
+            },
+        }
+    )
+    assert len(retained) == 1
+    assert retained[0].chunk_id == "ll_6af59ba448952c1c927978713d34d984"
+
+    monkeypatch.setattr(workflow, "guardrail_service", None)
+    with pytest.raises(AssertionError, match="Expected reuse"):
+        workflow._guardrail_evidence(
+            {
+                "retrieval_result": {"responses": []},
+                "calculator_result": {"responses": []},
+            }
+        )
