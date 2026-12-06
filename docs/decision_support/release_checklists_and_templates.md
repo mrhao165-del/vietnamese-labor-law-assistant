@@ -32,12 +32,12 @@
 - [ ] **Dataset & Manifest:** *(Đã bổ sung `case_intake_holdout_draft.jsonl`, `case_workflow_eval_v1_1.jsonl`, `case_intake_holdout_review_packet.csv` (đã ghi project-author AI-assisted pre-review: 8 PASS / 4 CORRECTED; chưa có independent review), và báo cáo offline `evaluation/results/decision_support/v1_1/offline_workflow_verification.json`; còn mở bước **independent human review 100%** và ghi `dataset_sha256` trước khi freeze holdout chính thức.)*
 
 ### 2.2 Release `v1.2` (Tuần 5–8 — Giai đoạn B)
-- [ ] **ADR:** Đã tạo & phê duyệt `docs/architecture/adr_guardrail_v2_provenance.md` *(Tuần 7)*.
+- [x] **ADR:** Đã tạo & phê duyệt [adr_guardrail_v2_provenance.md](../architecture/adr_guardrail_v2_provenance.md) *(Tuần 7)*.
 - [x] **Threshold Sign-off:** Chủ dự án đã duyệt & khóa `releases.v1_2` trong [thresholds_registry.json](thresholds_registry.json) tại commit `6891d09` trước khi triển khai Tuần 5–8 & chạy holdout.
 - [x] **Evidence Plan & MCP (Tuần 5 offline):** `CaseAnalysisPolicy` tách riêng (Direct-QA giữ `max_tool_calls=3`), **`unauthorized_tool_request_count == 0`**, `evidence_plan_validity_rate == 1.0`, `evidence_recall_at_budget == 1.0` trên fixture nháp `v1_2`, `execute_batch()` & benchmark MCP session reuse đã ghi nhận tại `evaluation/results/decision_support/v1_2/`.
 - [x] **Decision Rules (Tuần 6 offline):** **100%** active rules (16/16) có `VersionedLegalBasis` + `content_sha256` + `review_status == REVIEWED_ACTIVE`; `0` LLM call trong rule application; `check_rule_source_compatibility()` có test; verifier 24 cases ghi tại `evaluation/results/decision_support/v1_2/week6_decision_rules_verification.json`.
-- [ ] **Guardrail v2 (Tuần 7):** Đủ 6 `ClaimKind` & 5 `ProvenanceRef`, tái sử dụng `CitationGuardrailService` cho `LEGAL`, **`unsupported_application_claim_released == 0`**, `guardrail_v2_false_supported_rate == 0`.
-- [ ] **Options / What-if (Tuần 8):** `what_if_hidden_assumption_count == 0`, đạt hedging policy, UI hiển thị đủ known/missing facts, issues, căn cứ, application, options, risks, next checks.
+- [x] **Guardrail v2 (Tuần 7 offline):** Đủ 6 `ClaimKind` & 5 `ProvenanceRef`, bọc giữ nguyên `CitationGuardrailService` (`0.35 / 0.75`) cho `LEGAL`, **`unsupported_application_claim_released == 0`**, `provenance_integrity_rate == 1.0`, `guardrail_v2_false_supported_rate == 0.0`, verifier 36 cases ghi tại `evaluation/results/decision_support/v1_2/week7_guardrail_v2_verification.json`.
+- [ ] **Options / What-if (Tuần 8):** `what_if_hidden_assumption_count == 0`, đạt hedging policy, UI hiển thị known/missing facts, issues, căn cứ, application, options, risks, next checks.
 - [ ] **Performance (Tuần 8 end-to-end live):** Báo cáo p50/p95 CPU latency, `llm_calls/request`, `tool_calls/request` trên frozen holdout nằm trong release budget (`p50 <= 30000 ms`, `p95 <= 60000 ms`).
 
 ### 2.3 Release `v1.3` (Cuối Tuần 12 — Giai đoạn C)

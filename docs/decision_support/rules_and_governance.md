@@ -52,12 +52,12 @@ frontend (React/Vite/TS) --HTTP/same-origin--> api (FastAPI + SQLite/Alembic)
 | `ingestion` | `IMPLEMENTED` | `common`, `python-docx` | `retrieval`, `generation`, `agent`, `api`, `document_analysis` |
 | `retrieval` | `IMPLEMENTED` | `common`, `ingestion.models` / `identifiers` | `generation`, `agent`, `api`, `calculator`, `decision_support` |
 | `calculator` | `IMPLEMENTED` | `common`, `python-dateutil` | `retrieval`, `agent`, `api`, `mcp_servers`, OpenAI SDK |
-| `guardrails` | `IMPLEMENTED` | `common`, `ingestion.models`, `retrieval.embeddings` (Protocol) | `api`, `agent`, `mcp_servers`, `mcp_clients` |
+| `guardrails` | `IMPLEMENTED` | `common`, `ingestion.models`, `retrieval.embeddings` (Protocol) | `decision_support`, `api`, `agent`, `mcp_servers`, `mcp_clients` |
 | `generation` | `IMPLEMENTED` | `common`, `retrieval.models`, `guardrails` | `agent`, `api`, `decision_support` |
 | `mcp_servers` | `IMPLEMENTED` | `common`, `retrieval` (hoặc `calculator`) qua injected port | `agent`, `api`, `decision_support` (adapter mỏng, không domain rule) |
 | `mcp_clients` | `IMPLEMENTED` | `common`, `mcp_servers.*.schemas`, `calculator.models` | `retrieval.service`, `calculator.rules`, `api`, `agent` |
 | `agent` | `IMPLEMENTED` | `common`, `mcp_clients`, `guardrails`, `decision_support` (port/contract) | `retrieval.service`, `retrieval.qdrant_store`, `calculator.rules`, `mcp_servers.*.server`, `api` |
-| `decision_support` | `PARTIAL` (W6) | `common`, `guardrails` (types), `calculator.enums`/`models` (read-only contract nếu cần) | `api`, `fastapi`, `mcp_clients`, `mcp_servers`, `qdrant_client`, `agent.service` |
+| `decision_support` | `PARTIAL` (W7) | `common`, `guardrails` (types), `calculator.enums`/`models` (read-only contract nếu cần) | `api`, `fastapi`, `mcp_clients`, `mcp_servers`, `qdrant_client`, `agent.service` |
 | `document_analysis` | `PLANNED` (W11) | `common`, `python-docx`, `PyMuPDF` (fitz) | `ingestion` (tách trust boundary!), `api`, `qdrant_client`, `agent` |
 | `api` | `IMPLEMENTED` | Composition root: wire `agent`, `generation`, `retrieval`, `guardrails`, persistence | Không chứa rule pháp lý, không bypass `AssistantService` cho `/api/v1/chat` |
 | `evaluation` | `IMPLEMENTED` | Các contract/service cần đánh giá (chỉ đọc canonical data) | Không gọi live LLM mặc định trong unit test |

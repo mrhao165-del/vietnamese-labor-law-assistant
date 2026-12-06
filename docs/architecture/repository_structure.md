@@ -70,31 +70,38 @@ common   evaluation    common
 
 `api` is an HTTP adapter and wires services; it must not duplicate retrieval or generation algorithms. `generation` may consume retrieval contracts. `retrieval` may consume ingestion data contracts. `evaluation` may use package contracts and metrics, but benchmark artefacts remain outside the package. `common` stays small and cannot become a catch-all dependency sink.
 
-## v1.1–v1.2 decision-support boundary (Weeks 1–6 as built)
+## v1.1–v1.2 decision-support boundary (Weeks 1–7 as built)
 
 The frozen v1.0 direct path remains `AgentService -> finite LangGraph -> existing MCP capabilities
 -> guardrail`. The chat API uses the v1.1 additive outer `AssistantService` and `RequestMode`:
 `DIRECT_QA` delegates unchanged to the existing `AgentService`; `OUT_OF_SCOPE` terminates safely;
 `CASE_ANALYSIS` runs the finite acyclic `CaseGraph` (`normalize_input -> case_intake ->
 detect_missing_facts -> {build_clarification | refine_issues -> evidence_request_skeleton ->
-optional execute_evidence_plan -> optional apply_case_rules}`), while parameterless `CaseGraph()`
-still fails closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support` bounded domain capability
-contains Case Intake (`enums.py`, `models.py`, `protocols.py`, `intake.py`), `issue_registry.py`,
-`missing_facts.py`, `clarification.py`, `issues.py` (`RefinedIssue`, `EvidenceRequestSkeleton`),
-`issue_refinement.py`, `policies.py` (`CaseAnalysisPolicy`), `evidence_plan.py`, and Week-6
-deterministic rule engine (`rules.py`, `provenance.py`, `application.py`, `service.py`) alongside
-`evaluation/case_intake.py`, `evaluation/case_missing_facts.py`, `evaluation/case_refined_issues.py`,
-`evaluation/case_evidence_plan.py`, and `evaluation/case_decision_rules.py`.
-`agent/case_evidence_executor.py` (`execute_batch()`, `BundleCaseRuleRunner`) adapts MCP batch
-calls and forwards collected evidence into the rule service, while `api/dependencies.py` keeps
-`evidence_executor=None` and `rule_runner=None` pending Week 7 Guardrail v2. `api/` maps additive
-optional `request_mode` and `case_summary` fields without changing any v1.0 `DIRECT_QA` contract;
-it still releases no `DecisionOption`/what-if, case memory, or document analysis.
+optional execute_evidence_plan -> optional apply_case_rules -> optional verify_case_claims}`), while
+parameterless `CaseGraph()` still fails closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support`
+bounded domain capability contains Case Intake (`enums.py`, `models.py`, `protocols.py`,
+`intake.py`), `issue_registry.py`, `missing_facts.py`, `clarification.py`, `issues.py`
+(`RefinedIssue`, `EvidenceRequestSkeleton`), `issue_refinement.py`, `policies.py`
+(`CaseAnalysisPolicy`), `evidence_plan.py`, Week-6 deterministic rule engine (`rules.py`,
+`provenance.py`, `application.py`, `service.py`), and Week-7 zero-LLM claim builder
+(`narrative.py`), while `guardrails/` adds acyclic Week-7 Guardrail v2 (`claim_kinds.py`,
+`provenance.py`, `verifier_registry.py`, `decision_support.py`) wrapping the untouched Week-10
+`CitationGuardrailService` (`0.35 / 0.75`), alongside `evaluation/case_intake.py`,
+`evaluation/case_missing_facts.py`, `evaluation/case_refined_issues.py`,
+`evaluation/case_evidence_plan.py`, `evaluation/case_decision_rules.py`, and
+`evaluation/case_guardrail_v2.py`. `agent/case_evidence_executor.py` (`execute_batch()`,
+`BundleCaseRuleRunner`) and `agent/case_guardrail_runner.py` (`BundleCaseGuardrailRunner`) adapt MCP
+batch calls and collected evidence into rule/guardrail verification, while `api/dependencies.py` keeps
+`evidence_executor=None`, `rule_runner=None`, and `guardrail_runner=None` pending Week 8
+Options/UI. `api/` maps additive optional `request_mode` and `case_summary` fields without changing
+any v1.0 `DIRECT_QA` contract; it still releases no `DecisionOption`/what-if, case memory, or
+document analysis.
 
 `AgentIntent` remains a direct-QA tool-plan contract and `WorkflowStatus` remains an execution
 status; `CLARIFICATION_REQUIRED` is not a request mode. No decision-support MCP server is planned
-in this scope. See [the boundary ADR](adr_decision_support_boundary.md) for the complete dependency
-and fail-closed contract.
+in this scope. See [the boundary ADR](adr_decision_support_boundary.md) and
+[the Guardrail v2 provenance ADR](adr_guardrail_v2_provenance.md) for the complete dependency
+and fail-closed contracts.
 
 ## Structural audit, 2026-07-14 (historical record)
 

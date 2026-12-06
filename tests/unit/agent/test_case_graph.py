@@ -653,3 +653,128 @@ async def test_case_graph_optional_week6_rule_runner_and_fail_closed_behavior() 
     ).run("Tôi đang làm thử việc.")
     assert probation_res.evidence_bundle is None
     assert probation_res.legal_applications[0].outcome_code == "CONTRACT_TYPE_OUTSIDE_ART20_SCOPE"
+
+
+@pytest.mark.asyncio
+async def test_case_graph_optional_week7_guardrail_runner_and_fail_closed_behavior() -> None:
+    from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
+        BundleCaseRuleRunner,
+        CaseEvidenceBundle,
+        CaseExecutionTelemetry,
+    )
+    from vietnamese_labor_law_assistant.agent.case_guardrail_runner import (
+        BundleCaseGuardrailRunner,
+        CaseGuardrailRunOutcome,
+    )
+    from vietnamese_labor_law_assistant.decision_support.evidence_plan import EvidencePlan
+    from vietnamese_labor_law_assistant.decision_support.issue_registry import (
+        SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,
+    )
+    from vietnamese_labor_law_assistant.decision_support.narrative import CaseNarrativeDraft
+    from vietnamese_labor_law_assistant.decision_support.service import DecisionSupportRuleService
+    from vietnamese_labor_law_assistant.guardrails.decision_support import GuardrailV2Result
+    from vietnamese_labor_law_assistant.guardrails.enums import VerificationStatus
+
+    async def _indef_extract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        return CaseIntakeResult(
+            facts=[
+                _grounded_fact(
+                    case_input.source_text,
+                    "không xác định thời hạn",
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="TEXT",
+                    normalized_value="INDEFINITE",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "2024-03-01",
+                    fact_id="CF-2",
+                    fact_key="CONTRACT_START_DATE",
+                    fact_type="DATE",
+                    normalized_value="2024-03-01",
+                    source_ref=case_input.source_ref,
+                ),
+            ],
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+        )
+
+    class _StubEvidenceRunner:
+        async def execute(self, plan: EvidencePlan, *, request_id: str) -> CaseEvidenceBundle:
+            return CaseEvidenceBundle(
+                request_id=request_id,
+                plan=plan,
+                collected_chunk_ids=(SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,),
+                telemetry=CaseExecutionTelemetry(tool_count=len(plan.items)),
+                all_required_succeeded=True,
+            )
+
+    prompt = "Tôi ký hợp đồng không xác định thời hạn từ ngày 2024-03-01."
+    graph = CaseGraph(
+        extractor=_ScriptedExtractor(_indef_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=BundleCaseRuleRunner(DecisionSupportRuleService()),
+        guardrail_runner=BundleCaseGuardrailRunner(),
+    )
+    verified_res = await graph.run(prompt)
+    assert verified_res.reason_code == "GUARDRAIL_V2_VERIFIED"
+    assert verified_res.guardrail_v2_result is not None
+    assert verified_res.guardrail_v2_result.status is VerificationStatus.SUPPORTED
+    assert verified_res.guardrail_v2_result.unsupported_application_claim_released == 0
+    assert len(verified_res.typed_claims) >= 4
+    assert verified_res.telemetry is not None
+    assert "verify_case_claims" in verified_res.telemetry.node_timings_ms
+    assert verified_res.telemetry.llm_call_count == 1
+
+    class _PartialRunner:
+        def verify(
+            self,
+            intake,
+            refined_issues,
+            evidence_bundle,
+            rule_evaluation,
+            *,
+            source_text=None,
+        ) -> CaseGuardrailRunOutcome:
+            del intake, refined_issues, evidence_bundle, rule_evaluation, source_text
+            return CaseGuardrailRunOutcome(
+                draft=CaseNarrativeDraft(claims=(), llm_call_count=0),
+                verification=GuardrailV2Result(
+                    status=VerificationStatus.PARTIALLY_SUPPORTED,
+                    safe_narrative_vi="Nội dung bán phần.",
+                    failed_closed=False,
+                ),
+            )
+
+    partial_res = await CaseGraph(
+        extractor=_ScriptedExtractor(_indef_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=BundleCaseRuleRunner(DecisionSupportRuleService()),
+        guardrail_runner=_PartialRunner(),
+    ).run(prompt)
+    assert partial_res.reason_code == "GUARDRAIL_V2_PARTIAL"
+
+    class _BoomGuardrailRunner:
+        def verify(
+            self,
+            intake,
+            refined_issues,
+            evidence_bundle,
+            rule_evaluation,
+            *,
+            source_text=None,
+        ):
+            del intake, refined_issues, evidence_bundle, rule_evaluation, source_text
+            raise RuntimeError("SECRET_GUARDRAIL_TRACEBACK_XYZ")
+
+    err_res = await CaseGraph(
+        extractor=_ScriptedExtractor(_indef_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=BundleCaseRuleRunner(DecisionSupportRuleService()),
+        guardrail_runner=_BoomGuardrailRunner(),
+    ).run(prompt)
+    assert err_res.reason_code == "GUARDRAIL_V2_ERROR"
+    assert err_res.typed_claims == ()
+    assert err_res.guardrail_v2_result is None
+    assert "SECRET_GUARDRAIL_TRACEBACK_XYZ" not in err_res.message

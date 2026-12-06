@@ -60,8 +60,12 @@ from vietnamese_labor_law_assistant.decision_support.models import (
 )
 from vietnamese_labor_law_assistant.decision_support.policies import CaseAnalysisPolicy
 from vietnamese_labor_law_assistant.decision_support.protocols import CaseIntakeExtractor
+from vietnamese_labor_law_assistant.guardrails.claim_kinds import TypedClaim
+from vietnamese_labor_law_assistant.guardrails.decision_support import GuardrailV2Result
+from vietnamese_labor_law_assistant.guardrails.enums import VerificationStatus
 
 from .case_evidence_executor import CaseEvidenceBundle, CaseExecutionTelemetry
+from .case_guardrail_runner import CaseGuardrailRunOutcome
 
 _NOT_READY_MESSAGE = (
     "Chức năng phân tích vụ việc chưa sẵn sàng; hệ thống không đưa ra kết luận pháp lý."
@@ -100,8 +104,22 @@ class CaseRuleRunner(Protocol):
     ) -> CaseRuleEvaluationResult: ...
 
 
+class CaseGuardrailRunner(Protocol):
+    """Port projecting verified rules into typed claims and checking provenance fail-closed."""
+
+    def verify(
+        self,
+        intake: CaseIntakeResult,
+        refined_issues: Sequence[RefinedIssue],
+        evidence_bundle: CaseEvidenceBundle | None,
+        rule_evaluation: CaseRuleEvaluationResult,
+        *,
+        source_text: str | None = None,
+    ) -> CaseGuardrailRunOutcome: ...
+
+
 class CaseAnalysisStatus(StrEnum):
-    """Finite terminal outcomes for Week 4–6 case-analysis orchestration."""
+    """Finite terminal outcomes for Week 4–7 case-analysis orchestration."""
 
     CASE_ANALYSIS_NOT_READY = "CASE_ANALYSIS_NOT_READY"
     CASE_INTAKE_FAILED = "CASE_INTAKE_FAILED"
@@ -129,6 +147,8 @@ class CaseAnalysisResult(BaseModel):
     evidence_bundle: CaseEvidenceBundle | None = None
     legal_applications: tuple[LegalApplication, ...] = ()
     rule_evaluation: CaseRuleEvaluationResult | None = None
+    typed_claims: tuple[TypedClaim, ...] = ()
+    guardrail_v2_result: GuardrailV2Result | None = None
     telemetry: CaseExecutionTelemetry | None = None
 
     @model_validator(mode="after")
@@ -160,6 +180,8 @@ class CaseAnalysisState(TypedDict, total=False):
     evidence_bundle: CaseEvidenceBundle | None
     legal_applications: list[LegalApplication]
     rule_evaluation: CaseRuleEvaluationResult | None
+    typed_claims: list[TypedClaim]
+    guardrail_v2_result: GuardrailV2Result | None
     workflow_started: float
     node_timings_ms: dict[str, float]
     llm_call_count: int
@@ -188,11 +210,12 @@ def build_case_graph(
     policy: CaseAnalysisPolicy | None = None,
     evidence_executor: CaseEvidenceRunner | None = None,
     rule_runner: CaseRuleRunner | None = None,
+    guardrail_runner: CaseGuardrailRunner | None = None,
     workflow_timeout_seconds: float | None = None,
     max_input_length: int | None = None,
     max_questions_per_round: int | None = None,
 ) -> StateGraph[CaseAnalysisState]:
-    """Build the finite acyclic Week 4–6 case-analysis LangGraph workflow."""
+    """Build the finite acyclic Week 4–7 case-analysis LangGraph workflow."""
     active_registry = default_issue_registry() if registry is None else registry
     active_policy = CaseAnalysisPolicy() if policy is None else policy
     effective_max_input = (
@@ -536,6 +559,31 @@ def build_case_graph(
             return "apply_case_rules"
         return "__end__"
 
+    def _merge_telemetry(
+        state: CaseAnalysisState,
+        timings: dict[str, float],
+        *,
+        llm_call_delta: int = 0,
+    ) -> tuple[CaseExecutionTelemetry, int]:
+        total_llm_calls = int(state.get("llm_call_count", 0)) + max(0, llm_call_delta)
+        existing_tel = state.get("telemetry")
+        if existing_tel is not None:
+            merged = existing_tel.model_copy(
+                update={"node_timings_ms": timings, "llm_call_count": total_llm_calls}
+            )
+            return merged, total_llm_calls
+        return (
+            CaseExecutionTelemetry(node_timings_ms=timings, llm_call_count=total_llm_calls),
+            total_llm_calls,
+        )
+
+    def route_after_rules(
+        state: CaseAnalysisState,
+    ) -> Literal["verify_case_claims", "__end__"]:
+        if guardrail_runner is not None and state.get("rule_evaluation") is not None:
+            return "verify_case_claims"
+        return "__end__"
+
     async def apply_case_rules_node(state: CaseAnalysisState) -> dict[str, object]:
         assert rule_runner is not None
         started = time.perf_counter()
@@ -544,27 +592,12 @@ def build_case_graph(
         refined = state.get("refined_issues", [])
         bundle = state.get("evidence_bundle")
 
-        def _updated_telemetry(
-            timings: dict[str, float],
-        ) -> CaseExecutionTelemetry:
-            existing_tel = state.get("telemetry")
-            if existing_tel is not None:
-                return existing_tel.model_copy(
-                    update={
-                        "node_timings_ms": timings,
-                        "llm_call_count": int(state.get("llm_call_count", 0)),
-                    }
-                )
-            return CaseExecutionTelemetry(
-                node_timings_ms=timings,
-                llm_call_count=int(state.get("llm_call_count", 0)),
-            )
-
         if intake is None or report is None:
             timings = _updated_timings(state, "apply_case_rules", started)
+            tel, _ = _merge_telemetry(state, timings)
             return {
                 "reason_code": "RULE_APPLICATION_ERROR",
-                "telemetry": _updated_telemetry(timings),
+                "telemetry": tel,
                 "node_timings_ms": timings,
             }
         try:
@@ -576,17 +609,88 @@ def build_case_graph(
                 exception_type=type(exc).__name__,
             )
             timings = _updated_timings(state, "apply_case_rules", started)
+            tel, _ = _merge_telemetry(state, timings)
             return {
                 "reason_code": "RULE_APPLICATION_ERROR",
-                "telemetry": _updated_telemetry(timings),
+                "telemetry": tel,
                 "node_timings_ms": timings,
             }
         timings = _updated_timings(state, "apply_case_rules", started)
+        tel, _ = _merge_telemetry(state, timings)
         return {
             "legal_applications": list(eval_result.applications),
             "rule_evaluation": eval_result,
-            "telemetry": _updated_telemetry(timings),
+            "telemetry": tel,
             "reason_code": "RULES_APPLIED_PENDING_GUARDRAIL_V2",
+            "node_timings_ms": timings,
+        }
+
+    async def verify_case_claims_node(state: CaseAnalysisState) -> dict[str, object]:
+        assert guardrail_runner is not None
+        started = time.perf_counter()
+        intake = state.get("intake_result")
+        refined = state.get("refined_issues", [])
+        bundle = state.get("evidence_bundle")
+        rule_eval = state.get("rule_evaluation")
+
+        if intake is None or rule_eval is None:
+            timings = _updated_timings(state, "verify_case_claims", started)
+            tel, total_llm = _merge_telemetry(state, timings)
+            return {
+                "typed_claims": [],
+                "guardrail_v2_result": None,
+                "reason_code": "GUARDRAIL_V2_ERROR",
+                "message": _SAFE_FAIL_MESSAGE,
+                "llm_call_count": total_llm,
+                "telemetry": tel,
+                "node_timings_ms": timings,
+            }
+        try:
+            outcome = guardrail_runner.verify(
+                intake,
+                refined,
+                bundle,
+                rule_eval,
+                source_text=state.get("normalized_question"),
+            )
+        except Exception as exc:
+            logger.warning(
+                "case_graph_guardrail_v2_failed",
+                reason_code="ERROR",
+                exception_type=type(exc).__name__,
+            )
+            timings = _updated_timings(state, "verify_case_claims", started)
+            tel, total_llm = _merge_telemetry(state, timings)
+            return {
+                "typed_claims": [],
+                "guardrail_v2_result": None,
+                "reason_code": "GUARDRAIL_V2_ERROR",
+                "message": _SAFE_FAIL_MESSAGE,
+                "llm_call_count": total_llm,
+                "telemetry": tel,
+                "node_timings_ms": timings,
+            }
+
+        timings = _updated_timings(state, "verify_case_claims", started)
+        tel, total_llm = _merge_telemetry(
+            state, timings, llm_call_delta=outcome.draft.llm_call_count
+        )
+        verification = outcome.verification
+        if verification.failed_closed or verification.unsupported_application_claim_released > 0:
+            reason = "GUARDRAIL_V2_BLOCKED"
+        elif verification.status is VerificationStatus.SUPPORTED:
+            reason = "GUARDRAIL_V2_VERIFIED"
+        elif verification.status is VerificationStatus.PARTIALLY_SUPPORTED:
+            reason = "GUARDRAIL_V2_PARTIAL"
+        else:
+            reason = "GUARDRAIL_V2_BLOCKED"
+        return {
+            "typed_claims": list(verification.released_claims),
+            "guardrail_v2_result": verification,
+            "reason_code": reason,
+            "message": verification.safe_narrative_vi,
+            "llm_call_count": total_llm,
+            "telemetry": tel,
             "node_timings_ms": timings,
         }
 
@@ -663,6 +767,7 @@ def build_case_graph(
     graph.add_node("evidence_request_skeleton", evidence_request_skeleton_node)
     graph.add_node("execute_evidence_plan", execute_evidence_plan_node)
     graph.add_node("apply_case_rules", apply_case_rules_node)
+    graph.add_node("verify_case_claims", verify_case_claims_node)
 
     graph.add_edge(START, "normalize_input")
     graph.add_conditional_edges(
@@ -714,12 +819,20 @@ def build_case_graph(
             "__end__": END,
         },
     )
-    graph.add_edge("apply_case_rules", END)
+    graph.add_conditional_edges(
+        "apply_case_rules",
+        route_after_rules,
+        {
+            "verify_case_claims": "verify_case_claims",
+            "__end__": END,
+        },
+    )
+    graph.add_edge("verify_case_claims", END)
     return graph
 
 
 class CaseGraph:
-    """Finite orchestration over bounded Week 2–6 intake, plan, and rule stages."""
+    """Finite orchestration over bounded Week 2–7 intake, plan, rule, and guardrail stages."""
 
     def __init__(
         self,
@@ -729,6 +842,7 @@ class CaseGraph:
         policy: CaseAnalysisPolicy | None = None,
         evidence_executor: CaseEvidenceRunner | None = None,
         rule_runner: CaseRuleRunner | None = None,
+        guardrail_runner: CaseGuardrailRunner | None = None,
         workflow_timeout_seconds: float | None = None,
         max_input_length: int | None = None,
         max_questions_per_round: int | None = None,
@@ -738,12 +852,14 @@ class CaseGraph:
         self.policy = CaseAnalysisPolicy() if policy is None else policy
         self.evidence_executor = evidence_executor
         self.rule_runner = rule_runner
+        self.guardrail_runner = guardrail_runner
         self.graph = build_case_graph(
             extractor=extractor,
             registry=self.registry,
             policy=self.policy,
             evidence_executor=evidence_executor,
             rule_runner=rule_runner,
+            guardrail_runner=guardrail_runner,
             workflow_timeout_seconds=workflow_timeout_seconds,
             max_input_length=max_input_length,
             max_questions_per_round=max_questions_per_round,
@@ -795,5 +911,7 @@ class CaseGraph:
             evidence_bundle=completed.get("evidence_bundle"),
             legal_applications=tuple(completed.get("legal_applications", ())),
             rule_evaluation=completed.get("rule_evaluation"),
+            typed_claims=tuple(completed.get("typed_claims", ())),
+            guardrail_v2_result=completed.get("guardrail_v2_result"),
             telemetry=telemetry,
         )

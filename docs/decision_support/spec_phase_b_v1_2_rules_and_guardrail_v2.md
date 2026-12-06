@@ -1,6 +1,6 @@
 # Đặc tả Kỹ thuật Giai đoạn B (`v1.2` — Tuần 5–8): Evidence Plan, Decision Rules, Guardrail v2 & Options/What-if
 
-> **Trạng thái:** Tuần 5 (`EvidencePlan`, `CaseAnalysisPolicy`, `execute_batch`, `CaseEvidenceExecutor`) và Tuần 6 (`DecisionRule`, `provenance`, `application`, `service` với 16 `REVIEWED_ACTIVE` rules, 0 LLM calls) **IMPLEMENTED (offline)**; Tuần 7–8 (`Guardrail v2`, `Options/What-if`) đang ở trạng thái `PLANNED`.
+> **Trạng thái:** Tuần 5 (`EvidencePlan`, `CaseAnalysisPolicy`, `execute_batch`, `CaseEvidenceExecutor`), Tuần 6 (`DecisionRule`, `provenance`, `application`, `service` với 16 `REVIEWED_ACTIVE` rules, 0 LLM calls) và Tuần 7 (`guardrails/{claim_kinds,provenance,verifier_registry,decision_support}.py`, `decision_support/narrative.py`, `agent/case_guardrail_runner.py`, ADR `adr_guardrail_v2_provenance.md`) **IMPLEMENTED (offline)**; Tuần 8 (`Options/What-if`, UI & live v1.2 eval) đang ở trạng thái `PLANNED`.
 > **Mục tiêu phát hành `v1.2`:** Biến nhánh `CASE_ANALYSIS` từ tiếp nhận/làm rõ thành **phân tích tình huống có bằng chứng, áp dụng quy tắc deterministic version-ready, kiểm chứng đa nguồn provenance (Guardrail v2), và sinh phương án/rủi ro/what-if có điều kiện**.
 
 ---
@@ -150,7 +150,7 @@ class LegalApplication(BaseModel):
 
 ---
 
-## 3. Tuần 7: Guardrail v2 (`ClaimVerifierRegistry` + Typed `ProvenanceRef`)
+## 3. Tuần 7: Guardrail v2 (`ClaimVerifierRegistry` + Typed `ProvenanceRef`) (`IMPLEMENTED` offline)
 
 > **Bắt buộc lập ADR trước khi code:** `docs/architecture/adr_guardrail_v2_provenance.md` (dùng template trong [release_checklists_and_templates.md](release_checklists_and_templates.md)).
 > **Không viết lại** `CitationGuardrailService` — giữ nguyên và bọc làm verifier chuyên biệt cho `ClaimKind.LEGAL`.

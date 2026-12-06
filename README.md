@@ -55,7 +55,7 @@ Browser
                  -> project-owned MCP stdio child: Legal Calculator
                       -> deterministic Article 20/35 rules
                  -> fail-closed citation / semantic guardrail
-            -> CASE_ANALYSIS -> finite Week 4–6 CaseGraph (api wiring keeps executor & rules disabled until Guardrail v2)
+            -> CASE_ANALYSIS -> finite Week 4–7 CaseGraph (api wiring keeps executor, rules & Guardrail v2 disabled until Week 8 Options/UI)
             -> OUT_OF_SCOPE -> bounded refusal
 ```
 
@@ -81,24 +81,29 @@ uses the outer composition `AssistantService -> RequestMode.DIRECT_QA -> existin
 
 `AgentIntent` and `WorkflowStatus` are unchanged v1.0 backend contracts; clarification remains an
 execution outcome, not an outer request mode. `agent/case_graph.py` implements the finite
-acyclic Week 4–6 LangGraph workflow (`normalize_input -> case_intake -> detect_missing_facts ->
+acyclic Week 4–7 LangGraph workflow (`normalize_input -> case_intake -> detect_missing_facts ->
 {build_clarification | refine_issues -> evidence_request_skeleton -> optional execute_evidence_plan ->
-optional apply_case_rules}`), wired via `AssistantService` and `api/dependencies.py` while keeping
-parameterless `CaseGraph()` fail-closed as `CASE_ANALYSIS_NOT_READY` (and `api/dependencies.py`
-keeps `evidence_executor=None` and `rule_runner=None` pending Week 7 Guardrail v2). The
-`decision_support/` capability now includes typed Case Intake (`enums`, `issues`, `models`,
+optional apply_case_rules -> optional verify_case_claims}`), wired via `AssistantService` and
+`api/dependencies.py` while keeping parameterless `CaseGraph()` fail-closed as
+`CASE_ANALYSIS_NOT_READY` (and `api/dependencies.py` keeps `evidence_executor=None`, `rule_runner=None`,
+and `guardrail_runner=None` pending Week 8 Options and `v1.2` UI). The `decision_support/` and
+additive `guardrails/` capabilities now include typed Case Intake (`enums`, `issues`, `models`,
 `protocols`, `intake`), verified canonical chunk `issue_registry.py`, deterministic
 `missing_facts.py`, bounded Vietnamese `clarification.py`, `issue_refinement.py` (`RefinedIssue` +
 `EvidenceRequestSkeleton`), separate `CaseAnalysisPolicy` (`policies.py`), deterministic
-`evidence_plan.py`, and zero-LLM version-ready `DecisionRule` / SHA-256 provenance / application
-modules (`rules.py`, `provenance.py`, `application.py`, `service.py`), paired with
-`agent/case_evidence_executor.py` (`execute_batch()`, `BundleCaseRuleRunner`),
+`evidence_plan.py`, zero-LLM version-ready `DecisionRule` / SHA-256 provenance / application
+modules (`rules.py`, `provenance.py`, `application.py`, `service.py`), deterministic
+`narrative.py`, and Week-7 Guardrail v2 (`guardrails/claim_kinds.py`, `guardrails/provenance.py`,
+`guardrails/verifier_registry.py`, `guardrails/decision_support.py` wrapping unchanged
+`CitationGuardrailService`), paired with `agent/case_evidence_executor.py` (`execute_batch()`,
+`BundleCaseRuleRunner`), `agent/case_guardrail_runner.py` (`BundleCaseGuardrailRunner`),
 `evaluation/case_missing_facts.py`, `evaluation/case_refined_issues.py`,
-`evaluation/case_evidence_plan.py`, `evaluation/case_decision_rules.py`, additive API fields
-(`request_mode`, `case_summary`), and UI Mode badge / CaseSummary / 300s timeout sync. No Guardrail
-v2, `DecisionOption`/what-if, document analysis, case memory, temporal corpus, or additional MCP
-server is implemented. See the
+`evaluation/case_evidence_plan.py`, `evaluation/case_decision_rules.py`,
+`evaluation/case_guardrail_v2.py`, additive API fields (`request_mode`, `case_summary`), and UI
+Mode badge / CaseSummary / 300s timeout sync. No `DecisionOption`/what-if, document analysis, case
+memory, temporal corpus, or additional MCP server is implemented. See the
 [Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md),
+[Guardrail v2 provenance ADR](docs/architecture/adr_guardrail_v2_provenance.md),
 [v1.1 release notes](docs/releases/v1_1_release_notes.md), and
 [v1.1–v2.0 Decision Support specs and roadmap](docs/decision_support/README.md).
 
