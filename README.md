@@ -84,10 +84,13 @@ execution outcome, not an outer request mode. `agent/case_graph.py` provides onl
 fail-closed `CASE_ANALYSIS_NOT_READY` skeleton; it produces no legal conclusion and invokes no
 capability. Week 2 introduces a typed, user-message Case Intake contract, a two-code preliminary
 issue allowlist for the existing Article 20/35 capability scope, and a one-stage structured provider
-adapter with source-span validation; it is not wired into the runtime. No CaseGraph intake flow,
-document analysis, case memory, temporal versioning, decision-support rules, or additional MCP
-server is implemented. See the
-[Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md).
+adapter with source-span validation. Week 3 adds deterministic offline `IssueRegistry` contracts
+with verified canonical chunk provenance, issue-driven `detect_missing_facts` gating, a bounded
+Vietnamese `build_clarification_plan` planner, and `evaluation/case_missing_facts.py`; none of
+these are wired into the runtime `CaseGraph` until Week 4. No document analysis, case memory,
+temporal versioning, decision-support rules, or additional MCP server is implemented. See the
+[Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md) and the
+[v1.1–v2.0 Decision Support specs and roadmap](docs/decision_support/README.md).
 
 ## RAG pipeline
 

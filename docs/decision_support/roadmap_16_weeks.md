@@ -1,0 +1,145 @@
+# Master Roadmap 16 Tuần: Legal Decision Support Assistant (v1.1 → v2.0)
+
+> **Nguồn gốc:** Chuyển hóa đầy đủ từ `Roadmap_Legal_Decision_Support_Assistant_v1.2(1).docx` (20/08/2026) và đối chiếu trực tiếp với mã nguồn `vietnamese-labor-law-assistant` (baseline v1.0.0 tại commit `8604a3d`, hiện trạng commit `82963b9`).
+> **Mục tiêu tổng thể:** Nâng cấp từ trợ lý **Statute Lookup & Calculator v1.0** sang **Legal Decision Support Assistant** có cấu trúc (Case Analysis, provenance đa nguồn, Case Memory, Document Analysis, Temporal Multi-document Legal Corpus) mà **không phá vỡ** luồng Direct-QA và các artefact đã đóng băng của v1.0.
+
+---
+
+## 1. Mười quyết định kiến trúc bắt buộc (từ Audit v1.0)
+
+| Mức | Điểm quyết định | Quyết định chuẩn v1.2 | Lý do cốt lõi |
+|---|---|---|---|
+| **GIỮ** | Finite LangGraph + Direct-QA Agent hiện tại | Giữ nguyên direct path; không chuyển sang Multi-Agent / ReAct tự do | Workflow pháp lý cần code path hữu hạn, kiểm toán và test offline được |
+| **SỬA** | Thứ tự `Missing Facts` trước `Issue Spotting` | Đảo lại: `Case Intake (facts + candidate issues) -> IssueRegistry -> Missing Facts -> Clarification -> Refined Issues` | Required facts phụ thuộc vào issue; không thể xác định thiếu gì trước khi có candidate issue |
+| **SỬA** | Route enum mới | Không thay `AgentIntent` hiện có; thêm `RequestMode` ở tầng ngoài; `CLARIFICATION_REQUIRED` giữ là `WorkflowStatus` | Bảo toàn hợp đồng backend v1.0 và tránh trộn ý định với trạng thái thực thi |
+| **SỬA** | Đặt fact extraction trong `agent/` | Chuyển toàn bộ domain logic sang `decision_support/`; `agent/` chỉ giữ orchestration | Tránh biến `agent/service.py` (1219 dòng) thành giant orchestrator khó test |
+| **SỬA** | Guardrail chỉ mở rộng claim enum | Thiết kế `ClaimVerifierRegistry` + typed `ProvenanceRef`; giữ `CitationGuardrailService` như verifier chuyên biệt cho `LEGAL` | Mỗi loại claim (`FACT`, `LEGAL`, `CALCULATION`, `APPLICATION`, `OPTION`, `RECOMMENDATION`) có miền provenance và luật verify khác nhau |
+| **SỬA** | Case Memory không có migration | Thêm **SQLAlchemy 2.0 Core + Alembic** trước khi schema case trở thành first-class | Case Memory có nhiều bảng, revision history và ràng buộc upgrade từ SQLite v1.0 |
+| **BẮT BUỘC v2** | Document-level temporal metadata | Bổ sung định danh document/provision/version; đổi `chunk_id` thành version-specific | Ngăn collision/overwrite Qdrant point UUID khi nạp nhiều phiên bản văn bản |
+| **BẮT BUỘC v2** | `get_article` / `get_clause` chỉ theo số Điều | Chuyển sang contract nhận thức document / version / `as_of_date` | Tránh mơ hồ hoặc trộn nguồn khi nhiều văn bản cùng có "Điều 35" |
+| **BẮT BUỘC v2** | Calculator rules gắn cứng snapshot `2026-07-10` | Version hóa `DecisionRule` cùng nguồn luật và kiểm tra tương thích rule/source | Ngăn rule deterministic chạy đúng công thức nhưng áp sai phiên bản luật |
+| **SỬA** | User upload dùng chung `ingestion/` | Tạo bounded area `document_analysis/` riêng | Tách trust boundary: canonical law (`ingestion/`) = trusted, user upload = untrusted |
+
+---
+
+## 2. Bảy phát hiện source-code chi phối lộ trình
+
+| # | Vị trí trong source v1.0 | Hiện trạng đã quan sát | Rủi ro khi mở rộng | Tuần xử lý |
+|---|---|---|---|---|
+| 1 | `src/.../ingestion/identifiers.py` (`build_chunk_id`) | Hash từ `document_id\|article\|clause\|point\|segment_index\|chunk_type`, không có version | Hai phiên bản cùng tọa độ sinh trùng `chunk_id` → `build_qdrant_point_id` (UUIDv5) upsert ghi đè vector cũ | Tuần 13 |
+| 2 | `src/.../retrieval/service.py` (`get_article`, `get_clause`) | Gom mọi chunk có cùng `article_number` từ `self.chunks` | Multi-document corpus có nhiều văn bản trùng số Điều sẽ bị trộn chunk | Tuần 14 |
+| 3 | `src/.../retrieval/filters.py` (`matches_filters`) & `qdrant_store.py` (`MatchValue`) | Chỉ so sánh bằng (`str(actual) != str(expected)` / `MatchValue`) | `effective_date` equality không biểu diễn được hiệu lực theo khoảng thời gian `as_of_date` | Tuần 14 |
+| 4 | `src/.../guardrails/models.py` (`AtomicClaim.cited_context_ids`) | Chỉ map về `chunk_id` trong canonical legal JSONL | Không đủ để xác minh user message fact, user document fact, calculator, rule application, option, recommendation | Tuần 7 |
+| 5 | `src/.../calculator/rules.py` (`SOURCE_CHUNK_*`, `SOURCE_SNAPSHOT_DATE = "2026-07-10"`) | Hard-code 4 `chunk_id` và ngày snapshot đơn | Áp logic luật cũ khi corpus chuyển sang văn bản sửa đổi/hợp nhất mới | Tuần 6 & 14 |
+| 6 | `src/.../api/conversation_repository.py` (`initialize`) | Tự chạy `CREATE TABLE IF NOT EXISTS` cho 3 bảng (`conversations`, `messages`, `feedback`) | Không có lịch sử schema migration/rollback khi thêm bảng Case Memory | Tuần 9 |
+| 7 | `src/.../agent/service.py` (`AgentService`) | 1219 dòng, đang sở hữu direct-QA orchestration + guardrail integration | Nhồi case-analysis logic trực tiếp sẽ phá ranh giới hồi quy v1.0 | Tuần 1 *(đã tách)* |
+
+---
+
+## 3. Sơ đồ luồng đích & đường găng (Critical Path)
+
+### 3.1 Kiến trúc luồng xử lý tổng thể
+
+```mermaid
+flowchart TD
+    UI["Browser / FastAPI POST /api/v1/chat"] --> AS["AssistantService (outer facade)"]
+    AS --> MR["OuterRequestModeRouter (RequestMode)"]
+    MR -->|"DIRECT_QA"| DQA["AgentService v1.0 (frozen direct path)"]
+    MR -->|"OUT_OF_SCOPE"| OOS["Bounded Refusal + out_of_scope_verifier"]
+    MR -->|"CASE_ANALYSIS"| CG["CaseGraph (finite LangGraph)"]
+
+    DQA --> MCP["Retrieval MCP + Calculator MCP (stdio)"]
+    MCP --> G1["CitationGuardrailService v1.0"]
+
+    CG --> CI["Case Intake (1 structured LLM call): CaseFacts + CandidateIssues"]
+    CI --> IR["IssueRegistry -> MissingFactDetector (pure)"]
+    IR -->|"Missing critical facts"| CLR["CLARIFICATION_REQUIRED (bounded questions)"]
+    IR -->|"Sufficient facts"| RI["Refined Issues (ACTIVE / POSSIBLE / RESOLVED_OUT / UNSUPPORTED_SCOPE)"]
+    RI --> EP["Deterministic EvidencePlan (CaseAnalysisPolicy)"]
+    EP --> MCP2["Existing Retrieval MCP + Calculator MCP"]
+    MCP2 --> DR["Decision Rules (version-ready pure Python)"]
+    DR --> OPT["LegalApplication + Options / Risks / What-if"]
+    OPT --> G2["ClaimVerifierRegistry (Guardrail v2)"]
+    G2 --> NAR["Narrative Generator -> Public Mapper"]
+```
+
+### 3.2 Đường găng 4 giai đoạn & 3 Blocker v2.0
+
+```mermaid
+flowchart LR
+    PA["Giai đoạn A (Tuần 1-4): v1.1\nRequestMode + Intake + Clarification"] --> PB["Giai đoạn B (Tuần 5-8): v1.2\nEvidencePlan + Rules + Guardrail v2 + Options"]
+    PB --> PC["Giai đoạn C (Tuần 9-12): v1.3\nAlembic + Case Memory + Timeline + Document Analysis"]
+    PC --> B1["Blocker #1 (Tuần 13)\nVersion-specific chunk_id"]
+    B1 --> B2["Blocker #2 & #3 (Tuần 14)\nTemporal Retrieval + Rule/Source Sync"]
+    B2 --> PD["Tuần 15-16: v2.0\nHardening + Holdout Eval + Release"]
+```
+
+> **Điều kiện phê duyệt kiến trúc:** `v1.1–v1.3` có thể triển khai trực tiếp trên corpus snapshot v1.0 hiện tại. **`v2.0` chỉ được phép import multi-document/multi-version corpus sau khi hoàn tất cả 3 blocker** ở Tuần 13–14.
+
+---
+
+## 4. Lộ trình chi tiết 16 tuần
+
+> **Quy ước ký hiệu file:** File đã tồn tại có ghi `(đã có)`; file chưa tạo ghi `(chưa tạo)` — **không** tạo thư mục rỗng hay stub code cho các tuần chưa làm.
+
+### Giai đoạn A — Release `v1.1` (Tuần 1–4): Bảo toàn v1.0 & Structured Case Intake
+
+| Tuần | Trạng thái | Mục tiêu & Công việc chính | File / Khu vực | Điều cấm | Exit Gate |
+|---|---|---|---|---|---|
+| **Tuần 1** | `IMPLEMENTED` (commit `82963b9`) | Freeze regression baseline v1.0 (220 direct articles, clause lookup, 4 routes, clarification, guardrail). Giữ `AgentIntent`/`WorkflowStatus`; thêm `RequestMode`. Tạo `AssistantService` và `CaseGraph` skeleton fail-closed. Lập ADR `decision_support/`, cập nhật `AGENTS.md`/`README.md`/docs. Dọn unused settings. | `agent/mode_routing.py` *(đã có)*, `agent/assistant_service.py` *(đã có)*, `agent/case_graph.py` *(đã có)*, `docs/architecture/adr_decision_support_boundary.md` *(đã có)*, `docs/releases/v1_1_week1_baseline.md` *(đã có)*, `tests/integration/test_direct_statute_lookup_regression.py` *(đã có)*, `tests/integration/test_week1_assistant_chat_api.py` *(đã có)* | Không nhồi case domain logic vào `agent/service.py`. | Direct-QA regression PASS; `AgentIntent`/`WorkflowStatus` không trộn; `R2_H2_C10_O5_L512_B1` & artefact lịch sử không đổi; quality gate PASS. |
+| **Tuần 2** | `CODE_DONE_LIVE_PENDING` | Gộp fact extraction + candidate issue spotting vào **1 structured LLM call**. Tách `assertion_mode` (`EXPLICIT`/`INFERRED`) và `verification_status` (`UNVERIFIED`). Lưu `source_type`, `source_ref`, `source_span` (code-point offsets), `normalized_value`. Allowlist `IssueCode` multi-label. Tạo dataset v1.1 riêng & evaluator deterministic. **Còn mở:** chạy opt-in `--live` & human review nhãn. | `decision_support/{enums,models,issues,protocols,intake}.py` *(đã có)*, `evaluation/case_intake.py` *(đã có)*, `scripts/run_case_intake_evaluation.py` *(đã có)*, `data/evaluation/decision_support/v1_1/case_intake_dev.jsonl` *(đã có — 10 cases)*, `tests/unit/decision_support/test_{intake,models,protocols,vocabulary}.py` *(đã có)* | Không dùng free-form JSON parser; không đặt `confirmed=true`; không đụng dataset v1.0. | 0 rule-critical fact thiếu provenance; đo đủ overall F1, critical-field recall, date/money exact match, source-span accuracy, hallucinated-fact rate, candidate-issue macro-F1, critical-issue recall; unit test 100% offline. |
+| **Tuần 3** | `IMPLEMENTED` | Xây `IssueRegistry` ổn định (required facts, critical facts, evidence needs, calculator needs, scope). Xây `MissingFactDetector` (pure function so sánh known facts vs candidate issues). Xây `clarification.py` (trả `reason_code` + `fields_needed`, ưu tiên câu hỏi có information value cao, giới hạn số câu/vòng, không hỏi lại). Định nghĩa metric `critical_fact_leakage`. *(Chưa nối runtime `CaseGraph` — thuộc Tuần 4.)* | `decision_support/issue_registry.py` *(đã có)*, `decision_support/missing_facts.py` *(đã có)*, `decision_support/clarification.py` *(đã có)*, `evaluation/case_missing_facts.py` *(đã có)*, `tests/unit/decision_support/test_{issue_registry,missing_facts,clarification}.py` *(đã có)*, `tests/unit/evaluation/test_case_missing_facts.py` *(đã có)* | Không chạy `MissingFactDetector` trước candidate issues; không dùng `INFERRED`/`UNKNOWN` fact thay critical explicit fact; không phát hành kết luận "được/không được" khi thiếu critical fact. | Missing-fact precision/recall đạt ngưỡng khóa (`v1_1` `LOCKED`); duplicate-question rate đạt ngưỡng; **`critical_fact_leakage = 0`**; không phát hành kết luận sớm. |
+| **Tuần 4** | `PLANNED` **(NEXT UP)** | Tái kiểm chứng issue sau clarification với `RefinedIssueStatus` (`ACTIVE \| POSSIBLE \| RESOLVED_OUT \| UNSUPPORTED_SCOPE`). Nối topology `CaseGraph` v1.1 (`intake -> candidate issues -> missing facts -> clarification -> refined issues -> evidence request skeleton`). Frontend thêm Mode badge (*Tra cứu điều luật / Phân tích tình huống*), panel known/missing facts, sửa type `Route` & đồng bộ `timeoutMs`. Thêm browser/component tests tối thiểu. Freeze v1.1 evaluation set & release report. | `decision_support/issues.py` *(mở rộng)*, `agent/case_graph.py` *(mở rộng)*, `frontend/src/...` *(mở rộng)*, `evaluation/results/decision_support/v1_1/` *(chưa tạo)*, `docs/releases/v1_1_release_notes.md` *(chưa tạo)* | Không ép người dùng chọn mode thủ công; chưa phát hành recommendation mạnh; không phá checksum manifest v1.0 khi cập nhật `frontend/package-lock.json` (cần quyết định release manifest v1.1 riêng). | Direct lookup + calculator + combined regression PASS; intake/issue/clarification metrics PASS ngưỡng khóa; frontend typecheck/lint/build/test PASS; protected-artifact gate PASS. |
+
+### Giai đoạn B — Release `v1.2` (Tuần 5–8): Evidence Plan, Decision Rules, Guardrail v2 & Options
+
+| Tuần | Trạng thái | Mục tiêu & Công việc chính | File / Khu vực | Điều cấm | Exit Gate |
+|---|---|---|---|---|---|
+| **Tuần 5** | `PLANNED` | Tạo `EvidencePlan` typed từ `IssueRegistry` (required legal sources, fact dependencies, calculator needs, retrieval queries, reason). Tạo `CaseAnalysisPolicy` riêng (max issues, evidence items, retrieval calls, calculator calls, context chars). Benchmark & áp dụng MCP session reuse/batching trong 1 request/branch nếu chứng minh giảm latency. Ghi telemetry node/tool latency & tool count. | `decision_support/evidence_plan.py`, `decision_support/policies.py`, `agent/mcp_gateways.py` / `mcp_clients/`, `tests/integration/decision_support/` | Không tăng `AGENT_MAX_TOOL_CALLS` toàn cục của Direct-QA; không tạo MCP server thứ 3 chỉ để "có MCP"; LLM không tự định nghĩa bằng chứng bắt buộc. | Plan validity PASS; `evidence_recall@budget` đạt ngưỡng; **`unauthorized_tool_request = 0`**; báo cáo p50/p95 evidence latency & tool-count distribution; direct-QA budget giữ nguyên (`3`). |
+| **Tuần 6** | `PLANNED` | Tạo `DecisionRule` immutable, version-ready (`rule_id`, `rule_version`, `issue_code`, `conditions`, `required_facts`, `outcome`, `caveats`, `legal_basis` + `content_sha256`, `valid_from/to`, `review_status`). Rule application thuần Python/Pydantic. Thiết kế rule/source compatibility contract cho `v2.0`. | `decision_support/rules.py`, `decision_support/provenance.py`, `decision_support/application.py`, `decision_support/service.py`, `tests/unit/decision_support/test_rules.py` | Không để LLM áp rule trong critical path; không dùng Drools/Prolog/KG reasoner; không chỉ trỏ số Điều chung chung không checksum. | **100%** active rules có legal basis + checksum + review status; rule matrix/edge tests PASS; 0 LLM call trong rule application; compatibility contract có test. |
+| **Tuần 7** | `PLANNED` | Xây **Guardrail v2**: `ClaimKind` (`FACT`, `LEGAL`, `CALCULATION`, `APPLICATION`, `OPTION`, `RECOMMENDATION`), typed `ProvenanceRef` union (`UserMessageRef`, `UserDocumentRef`, `CanonicalLawRef`, `CalculatorRef`, `DecisionRuleRef`), `ClaimVerifierRegistry` bọc tái sử dụng `CitationGuardrailService`. Định nghĩa `LegalApplication` (`facts_used`, `rule_id`, `evidence`, `calculator_results`, `assumptions`, `conclusion_strength`). Narrative generator chỉ nhận structured verified result. | `guardrails/claim_kinds.py`, `guardrails/provenance.py`, `guardrails/verifier_registry.py`, `guardrails/decision_support.py`, `decision_support/application.py`, `docs/architecture/adr_guardrail_v2_provenance.md` | Không viết lại từ đầu `CitationGuardrailService`; không cho narrative generator phát minh citation mới; không hạ ngưỡng `0.35 / 0.75`. | **`unsupported_application_claim_released = 0`** trên gated set; legal citation regression v1.0 PASS; provenance integrity PASS; fail-closed & không leak internal exception. |
+| **Tuần 8** | `PLANNED` | Xây `DecisionOption` (`condition`, `possible_action`, `expected_effect`, `risks`, `evidence`, `assumptions`, `next_checks`) và `what_if.py` (chỉ override explicit field người dùng nêu). Recommendation verifier kiểm bounded action + provenance + hedging policy. UI hiển thị known/missing facts, issues, căn cứ, application, options, risks, next checks. Đo LLM calls/request & tool calls/request như release metric. | `decision_support/options.py`, `decision_support/what_if.py`, `guardrails/decision_support.py`, `frontend/src/...`, `evaluation/results/decision_support/v1_2/` | Không trình bày recommendation như phán quyết chắc chắn; không tạo assumption ẩn trong what-if; không tự xưng tư vấn pháp lý. | Application support, unsupported-application, option-support, recommendation-support, overclaim rate PASS ngưỡng khóa; p50/p95 latency nằm trong budget đăng ký. |
+
+### Giai đoạn C — Release `v1.3` (Tuần 9–12): Case Memory, Timeline & Secure Document Analysis
+
+| Tuần | Trạng thái | Mục tiêu & Công việc chính | File / Khu vực | Điều cấm | Exit Gate |
+|---|---|---|---|---|---|
+| **Tuần 9** | `PLANNED` | Thêm **SQLAlchemy 2.0 Core + Alembic** (SQLite mặc định, batch migration). Tạo baseline migration cho schema v1.0 rồi migration cho bảng Case Memory (`case_id` độc lập `conversation_id`). Fact append/revision history, provenance tới message/document, conflict/disputed facts, delete cascade. Upgrade test từ SQLite v1.0 hiện hữu + fresh-create test. | `alembic.ini`, `alembic/`, `api/case_repository.py`, `api/case_models.py`, `decision_support/case_merge.py`, `tests/integration/test_db_migrations.py` | Không update đè fact đã ghi tại chỗ làm mất audit trail; không chuyển sang ORM nặng nếu Core đủ sạch; không phá dữ liệu DB v1.0. | Existing DB upgrade PASS; fresh DB creation PASS; case resume sau restart PASS; fact revision/conflict history PASS; delete cascade + attachment ownership hooks có test. |
+| **Tuần 10** | `PLANNED` | Xây `CaseEvent` (`event_type`, `date_value`, `date_precision`, `source_ref`, `assertion_mode`, `verification_status`) với độ chính xác `EXACT \| MONTH \| YEAR \| RELATIVE \| UNKNOWN`. Gate policy cho calculator (chỉ nhận `EXACT` explicit/corroborated). UI timeline hiển thị độ chính xác & conflict. | `decision_support/timeline.py`, `frontend/src/...Timeline...`, `tests/unit/decision_support/test_timeline.py` | Không ép ngày mơ hồ/tương đối thành ngày ISO exact để đẩy vào calculator; không âm thầm ghi đè xung đột thời gian. | Timeline extraction benchmark PASS ngưỡng; 0 ngày ước lượng/mơ hồ lọt vào calculator chưa xác nhận; temporal conflicts được hiển thị/propagate. |
+| **Tuần 11** | `PLANNED` | Lập ADR và tạo bounded area **`document_analysis/`** (untrusted boundary). Hỗ trợ DOCX (`python-docx`) & text-PDF (`PyMuPDF`); scan-only trả `NEEDS_OCR`. `ExtractionQuality` (`OK \| LOW_CONFIDENCE_LAYOUT \| GARBLED_TEXT \| NEEDS_OCR \| UNSUPPORTED`). `DocumentEvidence` provenance (page/paragraph/table/block/bbox/source_span/method/quality). Upload security controls (allowlist ext, magic bytes/MIME, generated filename, compressed & expanded size cap, safe temp root, parser timeout, checksum, retention/delete, no raw PII logs). Chống indirect prompt injection. | `docs/architecture/adr_document_analysis_boundary.md`, `document_analysis/{models,parser_docx,parser_pdf,security,provenance,service,protocols}.py`, `api/document_routes.py`, `tests/unit/document_analysis/` | Không trộn user upload vào `ingestion/`; không OCR ngầm; không tin văn bản trong file là system/tool instruction; không mở upload public nếu thiếu auth/ownership/rate-limit. | Path traversal / arbitrary read test PASS; fake MIME / signature mismatch / oversized / malformed / ZIP-bomb PASS; indirect prompt injection & fake SYSTEM text PASS; delete case xóa sạch file artefact; low-confidence extraction không silently thành rule-critical fact. |
+| **Tuần 12** | `PLANNED` | Trích contract clauses/facts (`USER_DOCUMENT` provenance) đối chiếu `CANONICAL_LAW`. Chỉ mở rộng calculator khi có deterministic formula, clear inputs, legal-source review, versioned provenance, unit/edge tests. Hoàn thiện UI upload/attachment & browser tests. Ghi rõ release profile (`local` vs `public`). | `document_analysis/service.py`, `calculator/*`, `mcp_servers/legal_calculator/{schemas,tools}.py`, `frontend/src/...`, `evaluation/results/decision_support/v1_3/` | Không tạo mega-calculator; không trộn lẫn điều khoản hợp đồng với quy định pháp luật; không bỏ qua public security gate nếu deploy Internet. | Mỗi calculator mới có contract/provenance tests; contract fact và legal rule tách bạch; Direct-QA, case-analysis, persistence & upload regression PASS. |
+
+### Giai đoạn D — Release `v2.0` (Tuần 13–16): Temporal Multi-document Corpus & Hardening
+
+| Tuần | Trạng thái | Mục tiêu & Công việc chính | File / Khu vực | Điều cấm | Exit Gate |
+|---|---|---|---|---|---|
+| **Tuần 13** | `PLANNED` (**Blocker #1**) | Xây **Legal Corpus Identity v2**: `LegalDocument`, `LegalDocumentVersion`, `LegalProvision`, `LegalProvisionVersion`, và version-specific `chunk_id`. Giữ nguyên snapshot v1.0 (682 chunks) bất biến. Tạo `data/staging/` + manual review gate + checksum + change report. Bổ sung source metadata chính thức trước khi bật resolution "luật hiện hành". | `ingestion/{document_registry,provision_registry,versioning}.py`, `ingestion/identifiers.py` *(mở rộng tương thích ngược)*, `data/staging/`, `docs/architecture/adr_temporal_identity_v2.md` | **BLOCKING:** Chưa sửa chunk/version identity thì cấm import multi-version vào cùng retrieval index. Không overwrite JSONL v1.0. | Old snapshot checksum & 682 chunks không đổi; version collision test PASS; 0 source vào canonical khi chưa validate + review; lineage/replacement relation test PASS. |
+| **Tuần 14** | `PLANNED` (**Blocker #2 & #3**) | Tạo `LegalQueryContext` (`document_id`, `as_of_date`, preference). Áp predicate `effective_from <= as_of_date AND (effective_to IS NULL OR effective_to > as_of_date)` đồng nhất trên Qdrant payload range index, BM25 pre-fusion và lookup. `get_article`/`get_clause` nhận thức document/version/date (`CLARIFICATION_REQUIRED` nếu mơ hồ). Tạo `SourceResolver` & `RuleResolver` (fail-closed `RULE_VERSION_UNAVAILABLE`). Tạo benchmark temporal riêng. | `retrieval/{source_resolver,temporal,service}.py`, `retrieval/{filters,qdrant_store,sparse}.py`, `calculator/` & `decision_support/rules.py`, `data/evaluation/decision_support/v2_0/temporal/` | Không trộn điều khoản hết hiệu lực (*superseded*) với đang hiệu lực (*effective*) trong cùng câu trả lời; không áp rule version lệch provision version. | Document resolver PASS; provision version accuracy PASS; 0 stale-version mixing; dense/sparse temporal filter parity PASS; rule/source version consistency PASS. |
+| **Tuần 15** | `PLANNED` | Hardening theo profile thực tế: DB migration integrity, backup/restore drill, FK/cascade checks, cleanup policy. Public profile: auth, ownership, authorization, rate limit, secret management. Structured telemetry events (mode/node/model/tool duration, tool count, LLM call count, clarification count, guardrail status, failure code). CPU load test. **MCP compatibility spike** tách riêng (đánh giá spec 2026-07-28). | `common/logging.py`, telemetry helpers, `docs/operations/`, `tests/load/` hoặc `scripts/load_*`, `docs/architecture/mcp_compatibility_spike.md` | Không tắt guardrail để giảm latency; không thêm Redis/Celery/Kafka/K8s/ES/Neo4j khi chưa có bằng chứng profiling; không trộn MCP migration vào feature PR. | Backup/restore drill PASS; ownership tests PASS (nếu public profile); dashboard data tái tạo được từ sanitized logs; CPU load test không phá safety/timeout policy. |
+| **Tuần 16** | `PLANNED` | Chạy toàn bộ regression `v1.0` + `v1.1–v1.3`. Chấm đủ 10 nhóm capability trên frozen/holdout sets với ngưỡng đã pre-register. Chạy adversarial security set (prompt injection, citation spoofing, malformed/oversized file, path traversal, stale version mixing). Chạy frontend/browser flows & quality gate. Đóng final release manifest `v2.0`. | `evaluation/results/decision_support/v2_0/`, `docs/releases/v2_0_release_checklist.md`, `docs/releases/v2_0_manifest.json` | Không "waive" blocker bằng cách sửa frozen evidence; không dùng demo đẹp thay pre-registered threshold. | Mọi pre-registered threshold PASS; v1.0 protected regressions PASS; temporal/security/rule-version gates PASS; release notes nêu rõ corpus scope & non-legal-advice positioning. |
+
+---
+
+## 5. Các hạng mục cố ý KHÔNG đưa vào Core (`v1.x / v2.0`)
+
+| Công nghệ / Mẫu thiết kế | Lý do loại trừ khỏi core | Điều kiện xem xét lại |
+|---|---|---|
+| Multi-Agent / CrewAI / AutoGen / recursive ReAct | Workflow pháp lý đòi hỏi đồ thị hữu hạn, deterministic, audit/test offline được | Có benchmark chứng minh vượt trội rõ rệt mà không mất khả năng fail-closed |
+| External rule engine (Drools, `durable_rules`, Prolog, KG reasoner) | Tập rule hiện bounded; pure Python + Pydantic + Enum dễ review provenance & unit test hơn | Khi số rule và phụ thuộc vượt khả năng bảo trì bảng rule bất biến |
+| Neo4j Knowledge Graph | Quan hệ temporal/amendment/provision biểu diễn đủ bằng canonical registry | Khi truy vấn đồ thị đa bước chứng minh nhu cầu thực tế |
+| Elasticsearch / OpenSearch | Hybrid Qdrant + BM25S Underthesea đã đạt benchmark (`Recall@5=1.0`, `MRR=0.9783`) | Chỉ đổi khi có ADR retrieval mới & benchmark đầy đủ |
+| Redis / Celery / Kafka | Workflow hiện synchronous và bounded | Chỉ thêm sau khi CPU load test / profiling (Tuần 15) chứng minh nút thắt throughput |
+| Kubernetes | Docker Compose phù hợp local/portfolio và single-service | Chỉ thêm khi có yêu cầu triển khai phân tán thực tế |
+| Silent OCR (tự động OCR ngầm file scan) | Lỗi OCR văn bản pháp lý/hợp đồng có thể dẫn tới tính toán & kết luận sai | Nếu bổ sung, phải là profile tùy chọn có đánh giá chất lượng và gắn cờ độ tin cậy |
+
+---
+
+## 6. Nguồn tham khảo kỹ thuật (từ Roadmap DOCX v1.2)
+
+- LangGraph Overview & Workflows/Agents: <https://docs.langchain.com/oss/python/langgraph/overview>, <https://docs.langchain.com/oss/python/langgraph/workflows-agents>
+- LangGraph Persistence / Checkpointer (execution state vs application Case Memory): <https://docs.langchain.com/oss/python/langgraph/persistence>
+- Model Context Protocol Architecture & Spec 2026-07-28: <https://modelcontextprotocol.io/docs/learn/architecture>, <https://blog.modelcontextprotocol.io/posts/2026-07-28/>
+- Qdrant Filtering & Payload Indexing (datetime/range predicates): <https://qdrant.tech/documentation/search/filtering/>, <https://qdrant.tech/documentation/manage-data/indexing/>
+- OWASP RAG Security & LLM Prompt Injection Prevention Cheat Sheets: <https://cheatsheetseries.owasp.org/cheatsheets/RAG_Security_Cheat_Sheet.html>, <https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html>
+- Tài liệu nghiên cứu trích dẫn trong roadmap: <https://arxiv.org/abs/2308.11462>, <https://arxiv.org/abs/2512.14554>
+- Nguồn tra cứu văn bản pháp luật Việt Nam tham khảo: <https://vanban.chinhphu.vn/?docid=198540&pageid=27160>, <https://vbpl.moj.gov.vn/bolaodong/Pages/vbpq-luocdo.aspx?ItemID=139264>

@@ -1,0 +1,164 @@
+# Checklist Phát hành & Templates Chuẩn (`v1.1 → v2.0`)
+
+---
+
+## 1. Checklist Chuyển tiếp ngay lúc này (Cuối Tuần 2 → Đầu Tuần 3)
+
+### Đóng Tuần 2 (`v1.1` Case Intake)
+- [x] `decision_support/{enums,issues,models,protocols,intake}.py` đã cài đặt & có unit tests offline (`test_{vocabulary,models,protocols,intake}.py`).
+- [x] `evaluation/case_intake.py` & `scripts/run_case_intake_evaluation.py` đã cài đặt & có unit tests (`test_case_intake.py`).
+- [x] `data/evaluation/decision_support/v1_1/case_intake_dev.jsonl` (10 cases) đáp ứng đủ coverage requirements.
+- [ ] *(Tùy chọn chốt baseline Tuần 2)* Chạy `uv run python scripts/run_case_intake_evaluation.py --live` với credential hợp lệ và ghi nhận kết quả baseline.
+- [ ] Rà soát & xử lý 2 file line-ending/stat trong `git status -s` (`evaluation/results/week12/release_manifest.json`, `uv.lock`) nếu cần trước commit tiếp theo.
+
+### Mở & Hoàn thành Tuần 3 (`Issue-driven Missing Facts + Clarification`)
+- [x] Tạo `src/.../decision_support/issue_registry.py` theo [spec_phase_a_v1_1_intake_and_clarification.md](spec_phase_a_v1_1_intake_and_clarification.md) (xác thực `canonical_chunk_ids` bằng `labor_law_clauses.jsonl`).
+- [x] Tạo `src/.../decision_support/missing_facts.py` (pure function, xử lý đủ 5 `MissingFactReason`, bypass Điều 35.2, trigger Điều 97.4).
+- [x] Tạo `src/.../decision_support/clarification.py` (gộp câu hỏi multi-issue, anti-duplicate, giới hạn `max_questions_per_round=3`, không kết luận sớm).
+- [x] Tạo `src/.../evaluation/case_missing_facts.py` tính `missing_fact_precision`, `missing_fact_recall`, `duplicate_question_rate`, `critical_fact_leakage`.
+- [x] Tạo unit tests offline `tests/unit/decision_support/test_{issue_registry,missing_facts,clarification}.py` và `tests/unit/evaluation/test_case_missing_facts.py`.
+- [x] Xác nhận **`critical_fact_leakage == 0`** và quality gate offline PASS.
+
+---
+
+## 2. Release Checklists (Go / No-Go)
+
+### 2.1 Release `v1.1` (Cuối Tuần 4 — Giai đoạn A)
+- [x] **Threshold Sign-off:** Chủ dự án đã duyệt & khóa `releases.v1_1` trong [thresholds_registry.json](thresholds_registry.json) **trước** khi chạy holdout.
+- [ ] **v1.0 Regression:** `220/220` direct article lookup, `DIRECT_QA` routes, combined calculator→retrieval, clarification, Week 9 (40 cases), Week 10 (40 cases), locked `R2_H2_C10_O5_L512_B1` đều PASS.
+- [ ] **Backend v1.1:** `CaseGraph` nối hoàn chỉnh `intake -> missing_facts -> {clarification | refine_issues -> evidence_request_skeleton}` (hữu hạn, fail-closed, chưa phát hành recommendation mạnh).
+- [ ] **Metrics v1.1:** Đạt mọi ngưỡng `overall_fact_f1`, `critical_field_recall`, `date/money_exact_match`, `source_span_accuracy`, `hallucinated_fact_rate`, `candidate_issue_macro_f1`, `critical_issue_recall`, `missing_fact_precision/recall`, `duplicate_question_rate`, `refined_issue_macro_f1`, và **`critical_fact_leakage == 0`**.
+- [ ] **Frontend v1.1:** Có Mode badge tự động (*Tra cứu điều luật / Phân tích tình huống*), hiển thị known/missing facts, `Route` có `'CASE_ANALYSIS'`, `timeoutMs` đồng bộ, browser tests PASS (`typecheck`, `lint`, `build`, `npm audit`).
+- [ ] **Dataset & Manifest:** Tập `v1_1` human-validated 100%, đóng băng kết quả tại `evaluation/results/decision_support/v1_1/`; artefact lịch sử v1.0 không bị ghi đè.
+
+### 2.2 Release `v1.2` (Cuối Tuần 8 — Giai đoạn B)
+- [ ] **ADR:** Đã tạo & phê duyệt `docs/architecture/adr_guardrail_v2_provenance.md`.
+- [ ] **Threshold Sign-off:** Đã khóa `releases.v1_2` trước holdout.
+- [ ] **Evidence Plan & MCP:** `CaseAnalysisPolicy` tách riêng (Direct-QA giữ `max_tool_calls=3`), **`unauthorized_tool_request_count == 0`**, benchmark MCP session reuse đã ghi nhận.
+- [ ] **Decision Rules:** **100%** active rules có `VersionedLegalBasis` + `content_sha256` + `review_status == REVIEWED_ACTIVE`; `0` LLM call trong rule application; compatibility contract có test.
+- [ ] **Guardrail v2:** Đủ 6 `ClaimKind` & 5 `ProvenanceRef`, tái sử dụng `CitationGuardrailService` cho `LEGAL`, **`unsupported_application_claim_released == 0`**, `guardrail_v2_false_supported_rate == 0`.
+- [ ] **Options / What-if:** `what_if_hidden_assumption_count == 0`, đạt hedging policy, UI hiển thị đủ known/missing facts, issues, căn cứ, application, options, risks, next checks.
+- [ ] **Performance:** Báo cáo p50/p95 CPU latency, `llm_calls/request`, `tool_calls/request` nằm trong release budget.
+
+### 2.3 Release `v1.3` (Cuối Tuần 12 — Giai đoạn C)
+- [ ] **ADR:** Đã tạo & phê duyệt `docs/architecture/adr_document_analysis_boundary.md`; cập nhật `AGENTS.md` & `repository_structure.md`.
+- [ ] **Threshold Sign-off:** Đã khóa `releases.v1_3` trước holdout.
+- [ ] **Migrations & Case Memory:** SQLAlchemy 2.0 Core + Alembic PASS cả `existing v1.0 DB upgrade` và `fresh-create`; append-only fact revisions, conflict tracking, restart resume, và `delete_cascade_orphan_count == 0`.
+- [ ] **Legal Timeline:** **`ambiguous_date_in_calculator_count == 0`**, **`silently_overwritten_temporal_conflicts == 0`**.
+- [ ] **Document Security:** Adversarial suite (path traversal, fake MIME/signature, oversized, malformed, ZIP bomb, indirect prompt injection, fake `SYSTEM:`) PASS 100%; scan-only PDF trả `NEEDS_OCR` (0 silent OCR); `low_confidence_fact_auto_promotion_count == 0`; xóa case xóa sạch file đính kèm.
+- [ ] **Contract Analysis & Calculator:** **`contract_vs_law_provenance_conflation_count == 0`**; mọi calculator mới có deterministic formula + versioned provenance + contract/MCP tests.
+- [ ] **Deployment Profile:** Ghi rõ `local` hay `public` (nếu `public`, **bắt buộc** auth + ownership + rate limit + retention).
+
+### 2.4 Release `v2.0` (Cuối Tuần 16 — Giai đoạn D)
+- [ ] **ADRs & Spike:** Đã phê duyệt `docs/architecture/adr_temporal_identity_v2.md` và hoàn tất `docs/architecture/mcp_compatibility_spike.md` (tách riêng khỏi feature PR).
+- [ ] **Threshold Sign-off:** Đã khóa `releases.v2_0` trước holdout.
+- [ ] **Blocker #1 (Tuần 13):** Snapshot v1.0 (682 chunks) nguyên vẹn SHA-256; `version_chunk_id_collision_count == 0`; `unreviewed_source_in_canonical_count == 0`.
+- [ ] **Blocker #2 & #3 (Tuần 14):** `superseded_effective_mixing_count == 0`; `dense_sparse_temporal_filter_parity == 1.0`; `rule_source_version_mismatch_released == 0` (`RULE_VERSION_UNAVAILABLE` fail-closed).
+- [ ] **Hardening (Tuần 15):** Structured sanitized telemetry, operational runbooks (`docs/operations/`), backup/restore drill PASS, CPU load test PASS không phá timeout/guardrail, public auth/ownership PASS (nếu public).
+- [ ] **Final Eval (Tuần 16):** Toàn bộ regression `v1.0–v1.3` + temporal + adversarial security PASS; `v2_0_manifest.json` & `v2_0_release_checklist.md` hoàn chỉnh; 0 blocker bị waive bằng cách sửa frozen evidence.
+
+---
+
+## 3. Lệnh kiểm tra chuẩn trước mọi Commit / Release
+
+```powershell
+# 1. Backend quality gate & canonical MCP demos
+python .agents/skills/project-quality-gate/scripts/run_project_quality_gate.py
+
+# 2. Evidence, links trong docs/ & release artifacts
+uv run python scripts/validate_frozen_evidence_bytes.py
+uv run python scripts/verify_week9_agent.py
+uv run python scripts/verify_week10_guardrail.py
+uv run python scripts/generate_week12_portfolio.py --check
+uv run python scripts/generate_portfolio_assets.py --check
+uv run python scripts/validate_week12_release.py
+
+# 3. Protected diff & whitespace hygiene
+git diff --check
+python .agents/skills/protected-artifact-guard/scripts/scan_protected_diff.py
+
+# 4. Docker Compose config syntax
+$env:APP_ENV_FILE = '.env.example'
+docker compose --env-file .env.example config --quiet
+
+# 5. Frontend (khi có thay đổi frontend/)
+Set-Location frontend
+npm run typecheck
+npm run lint
+npm run build
+npm audit --omit dev --audit-level high
+Set-Location ..
+```
+
+---
+
+## 4. Templates chuẩn
+
+### 4.1 Template ADR (dùng cho Tuần 7, 11, 13, 15)
+
+```markdown
+# ADR: <Tiêu đề quyết định kiến trúc>
+
+## Status
+Proposed | Accepted (as of YYYY-MM-DD, commit <sha>)
+
+## Context
+- Vấn đề cụ thể phát sinh từ source code / roadmap tuần X.
+- Ràng buộc v1.0 không được phá.
+
+## Decision
+- Kiến trúc, bounded area, contracts chính (Pydantic/Protocol/Schema).
+- Trust boundary & dependency direction (cho phép / cấm import).
+
+## Alternatives Considered
+- Phương án A (lý do loại).
+- Phương án B (lý do loại).
+
+## Safety, Failure Semantics & Non-goals
+- Fail-closed behavior khi lỗi/timeout/thiếu dữ liệu.
+- Những gì cố ý CHƯA làm trong phạm vi ADR này.
+
+## Verification & Rollback Plan
+- Unit / integration / adversarial tests offline.
+- Tác động đến lockfiles / migrations / protected artifacts.
+```
+
+### 4.2 Template Pre-registration Threshold Sign-off
+
+```markdown
+## Threshold Pre-registration Record — Release <v1.x>
+- Date locked (UTC): YYYY-MM-DDTHH:MM:SSZ
+- Owner / Approver: <name>
+- Commit SHA before holdout run: <sha>
+- Holdout dataset path: data/evaluation/decision_support/<v1_x>/<file>.jsonl
+- Holdout dataset SHA-256: <64-hex>
+- Registry updated: docs/decision_support/thresholds_registry.json (`locked: true`)
+- Deviations from default draft thresholds (with rationale):
+  - <metric>: <old> -> <new> — <reason>
+- Declaration: Holdout set has NOT been tuned against or inspected for threshold selection.
+```
+
+### 4.3 Template Weekly PR / Change-Set Handoff
+
+```markdown
+## Summary (Roadmap Week <N> — Release <v1.x>)
+- Goal: <1-2 sentences>
+- Bounded area(s) touched: <e.g., decision_support, agent, api, frontend>
+- Status transitions: <e.g., Tuần 3 PLANNED -> IMPLEMENTED>
+
+## Architecture & Safety Checks
+- [ ] No business logic added to api routes, mcp_servers, scripts, or frontend
+- [ ] Direct-QA `AgentService`, `AgentIntent`, `WorkflowStatus`, `R2_H2_C10_O5_L512_B1` unchanged
+- [ ] All new production modules have offline mirrored unit tests under `tests/unit/<area>/`
+- [ ] No secrets, `.env`, or raw PII logged
+- [ ] Protected artifacts untouched (or explicitly approved by owner)
+
+## Verification Results (Report truthfully; mark unrun checks NOT_RUN)
+- `ruff format --check .` / `ruff check .`: <PASS/FAIL/NOT_RUN>
+- `pyright`: <PASS/FAIL/NOT_RUN>
+- `pytest --cov=vietnamese_labor_law_assistant`: <X passed, Y% cov / NOT_RUN>
+- `validate_frozen_evidence_bytes.py`: <PASS/FAIL/NOT_RUN>
+- `validate_week12_release.py`: <PASS/FAIL/NOT_RUN>
+- `scan_protected_diff.py`: <CLEAR/BLOCKED/NOT_RUN>
+- Live opt-in checks (if applicable): <PASS/FAIL/NOT_RUN>
+```

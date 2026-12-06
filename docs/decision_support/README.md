@@ -1,0 +1,74 @@
+# Legal Decision Support Assistant — Bộ Đặc tả & Quản trị (v1.1 → v2.0)
+
+> **Trạng thái tài liệu:** Bộ spec vận hành chuyển hóa từ `Roadmap_Legal_Decision_Support_Assistant_v1.2(1).docx` (cập nhật 20/08/2026), neo chặt theo mã nguồn thực tế tại commit `82963b9` (trên nền `v1.0.0` commit `8604a3d`).
+>
+> **Định vị sản phẩm:** Hệ thống hỗ trợ tra cứu và hỗ trợ ra quyết định có căn cứ, truy vết được nguồn (*source-grounded*, *human-reviewable*, *fail-closed*, *CPU-first*). Hệ thống **không** phải công ty luật, không thay thế luật sư, cơ quan có thẩm quyền hoặc quy trình thẩm định pháp lý chính thức.
+>
+> **Quy ước trung thực:** Mọi thành phần trong bộ tài liệu này đều được gắn nhãn rõ ràng giữa `IMPLEMENTED` (đã có trong source code), `CODE_DONE_LIVE_PENDING` (đã có code & test offline, chưa chạy đo live/review), và `PLANNED` (chưa triển khai). Tài liệu này **không** thay thế hay sửa đổi bất kỳ artefact/benchmark lịch sử nào của `v1.0.0`.
+
+---
+
+## 1. Mục lục bộ tài liệu
+
+| File | Mục đích | Phạm vi |
+|---|---|---|
+| [roadmap_16_weeks.md](roadmap_16_weeks.md) | Master roadmap 16 tuần, 10 quyết định kiến trúc, 7 phát hiện audit source v1.0, đường găng, exit gates và hạng mục cố ý loại trừ | Tuần 1–16 (`v1.1` → `v2.0`) |
+| [rules_and_governance.md](rules_and_governance.md) | Quy tắc bất biến, phân tách `RequestMode`/`AgentIntent`/`WorkflowStatus`, ma trận phụ thuộc bounded area, trust boundaries, bảo mật và Definition of Done | Toàn dự án |
+| [acceptance_thresholds.md](acceptance_thresholds.md) | Danh mục công thức metric và bảng đăng ký ngưỡng chấp nhận (*pre-registered thresholds*) phân biệt `LOCKED` vs `DRAFT_PENDING_OWNER_SIGNOFF` | `v1.1`, `v1.2`, `v1.3`, `v2.0` |
+| [thresholds_registry.json](thresholds_registry.json) | Bản đăng ký ngưỡng chấp nhận dạng JSON machine-readable để evaluation scripts nạp và kiểm tra tự động | `v1.1` → `v2.0` |
+| [spec_phase_a_v1_1_intake_and_clarification.md](spec_phase_a_v1_1_intake_and_clarification.md) | Đặc tả chi tiết Giai đoạn A: outer routing, Case Intake (as-built), **IssueRegistry + MissingFactDetector + Clarification (Tuần 3 — sẵn sàng code ngay)**, Refined Issues & nối `CaseGraph` | Tuần 1–4 (`v1.1`) |
+| [spec_phase_b_v1_2_rules_and_guardrail_v2.md](spec_phase_b_v1_2_rules_and_guardrail_v2.md) | Đặc tả chi tiết Giai đoạn B: `EvidencePlan`, `CaseAnalysisPolicy`, tối ưu MCP, version-ready `DecisionRule`, **Guardrail v2 (`ClaimVerifierRegistry` + `ProvenanceRef`)**, Options/Risks/What-if | Tuần 5–8 (`v1.2`) |
+| [spec_phase_c_v1_3_memory_timeline_documents.md](spec_phase_c_v1_3_memory_timeline_documents.md) | Đặc tả chi tiết Giai đoạn C: SQLAlchemy Core + Alembic migrations, Structured Case Memory, Legal Timeline, Secure Document Analysis (`document_analysis/`), Contract Analysis & mở rộng calculator | Tuần 9–12 (`v1.3`) |
+| [spec_phase_d_v2_0_temporal_corpus_and_hardening.md](spec_phase_d_v2_0_temporal_corpus_and_hardening.md) | Đặc tả chi tiết Giai đoạn D: Legal Corpus Identity v2 (5 thực thể, version-specific `chunk_id`), Temporal Retrieval & `SourceResolver`, `RuleResolver`, Production Hardening, MCP Spike & Release `v2.0` | Tuần 13–16 (`v2.0`) |
+| [data_governance_policy.md](data_governance_policy.md) | Chính sách quản trị dữ liệu pháp lý, bảo vệ canonical v1.0, staging pipeline v2.0 và kỷ luật namespace đánh giá | Toàn vòng đời dữ liệu |
+| [release_checklists_and_templates.md](release_checklists_and_templates.md) | Checklist Go/No-Go từng release (`v1.1`–`v2.0`), checklist chuyển tiếp Tuần 2 → Tuần 3, và templates (ADR, threshold sign-off, PR handoff) | Vận hành & phát hành |
+
+---
+
+## 2. Ảnh chụp tiến độ hiện tại (tại commit `82963b9`)
+
+| Giai đoạn | Release | Tuần | Tên tuần | Trạng thái | Ghi chú thực tế |
+|---|---|---|---|---|---|
+| **A** | `v1.1` | Tuần 1 | Freeze v1.0 + Architecture Contract | `IMPLEMENTED` | `RequestMode`, `AssistantService`, `CaseGraph` skeleton, ADR và regression baseline đã commit & nối vào `POST /api/v1/chat`. |
+| **A** | `v1.1` | Tuần 2 | Case Intake: Facts + Preliminary Issues | `CODE_DONE_LIVE_PENDING` | Đã có `decision_support/{enums,issues,models,protocols,intake}.py`, `evaluation/case_intake.py`, `case_intake_dev.jsonl` (10 cases). Còn `LIVE_EVAL_NOT_RUN` & `PENDING_HUMAN_REVIEW`. |
+| **A** | `v1.1` | **Tuần 3** | **Issue-driven Missing Facts + Clarification** | `IMPLEMENTED` | Đã có `issue_registry.py`, `missing_facts.py`, `clarification.py`, `evaluation/case_missing_facts.py` + unit tests offline; chưa nối `CaseGraph` (Tuần 4). |
+| **A** | `v1.1` | **Tuần 4** | **Refined Issues + Release v1.1** | **`NEXT_UP` (`PLANNED`)** | Nối `CaseGraph` v1.1, `RefinedIssue`, Frontend Mode badge, browser tests, freeze dataset v1.1 (`releases.v1_1` đã `LOCKED`). |
+| **B** | `v1.2` | Tuần 5 | Deterministic Evidence Plan + MCP Efficiency | `PLANNED` | `evidence_plan.py`, `policies.py` (`CaseAnalysisPolicy`), session reuse benchmark. |
+| **B** | `v1.2` | Tuần 6 | Version-ready Decision Rules | `PLANNED` | `rules.py`, `provenance.py`, `application.py`, `service.py`. |
+| **B** | `v1.2` | Tuần 7 | Structured Application + Guardrail v2 | `PLANNED` | `ClaimKind`, `ProvenanceRef`, `ClaimVerifierRegistry`, bọc `CitationGuardrailService`. |
+| **B** | `v1.2` | Tuần 8 | Options / Risks / What-if + Release v1.2 | `PLANNED` | `options.py`, `what_if.py`, UI panels, freeze v1.2 evidence. |
+| **C** | `v1.3` | Tuần 9 | Migration Foundation + Structured Case Memory | `PLANNED` | SQLAlchemy 2.0 Core + Alembic, `case_id` độc lập, append-only fact revisions. |
+| **C** | `v1.3` | Tuần 10 | Legal Timeline | `PLANNED` | `timeline.py`, `DatePrecision`, chặn ngày mơ hồ vào calculator. |
+| **C** | `v1.3` | Tuần 11 | Secure Document Analysis | `PLANNED` | Bounded area mới `document_analysis/` (cần ADR riêng), DOCX/PDF text, trust boundary untrusted. |
+| **C** | `v1.3` | Tuần 12 | Contract Analysis + Calculator Expansion + Release v1.3 | `PLANNED` | Đối chiếu `USER_DOCUMENT` vs `CANONICAL_LAW`, mở rộng calculator có kiểm soát. |
+| **D** | `v2.0` | Tuần 13 | Legal Corpus Identity v2 | `PLANNED` | **Blocker v2.0 #1:** version-specific `chunk_id` + 5-entity lineage registry. |
+| **D** | `v2.0` | Tuần 14 | Temporal Retrieval + Source Resolution + Rule Sync | `PLANNED` | **Blocker v2.0 #2 & #3:** `as_of_date` range filter, `SourceResolver`, `RuleResolver`. |
+| **D** | `v2.0` | Tuần 15 | Production Hardening + Observability + MCP Spike | `PLANNED` | Telemetry, backup/restore, CPU load test, public profile auth, MCP spike tách riêng. |
+| **D** | `v2.0` | Tuần 16 | Full Evaluation + Release v2.0 | `PLANNED` | Holdout pre-registered gates, adversarial security set, v2.0 release manifest. |
+
+---
+
+## 3. Tài liệu nền tảng hiện có trong repository
+
+- Quy tắc bắt buộc cho contributor/agent: [AGENTS.md](../../AGENTS.md)
+- Tài liệu tổng quan & cách chạy as-built: [README.md](../../README.md) và [handover.md](../../handover.md)
+- Cấu trúc repository & hướng phụ thuộc: [repository_structure.md](../architecture/repository_structure.md)
+- Lịch sử tiến hóa kiến trúc v1.0: [design_evolution.md](../architecture/design_evolution.md)
+- ADR biên giới `decision_support/` (Tuần 1): [adr_decision_support_boundary.md](../architecture/adr_decision_support_boundary.md)
+- ADR Claim-level citation guardrail v1.0: [adr_010_claim_level_citation_guardrail.md](../architecture/adr_010_claim_level_citation_guardrail.md)
+- Hợp đồng Clarification Direct-QA v1.0: [agent_clarification_contract.md](../architecture/agent_clarification_contract.md)
+- Ma trận quy tắc calculator Điều 20/35 v1.0: [week8_legal_rule_matrix.md](../week8_legal_rule_matrix.md)
+- Phương pháp luận benchmark v1.0: [methodology.md](../evaluation/methodology.md)
+- Đánh giá Case Intake v1.1 (Tuần 2): [case_intake_v1_1.md](../evaluation/case_intake_v1_1.md)
+- Baseline hồi quy v1.0 trước khi mở v1.1: [v1_1_week1_baseline.md](../releases/v1_1_week1_baseline.md)
+- Ghi chú roadmap v1.1 ban đầu (bối cảnh sau v1.0): [roadmap_v1.1.md](../roadmap_v1.1.md)
+- Báo cáo sẵn sàng v1.0.0: [v1.0.0_final_readiness.md](../releases/v1.0.0_final_readiness.md)
+
+---
+
+## 4. Cách sử dụng bộ tài liệu này khi triển khai
+
+1. **Trước khi mở PR mới:** Đọc [rules_and_governance.md](rules_and_governance.md) và phần tuần tương ứng trong [roadmap_16_weeks.md](roadmap_16_weeks.md) + file `spec_phase_*.md`.
+2. **Trước khi chạy holdout/final eval của một release (`v1.1`, `v1.2`, `v1.3`, `v2.0`):** Chủ dự án rà soát, chỉnh sửa nếu cần, và khóa (`LOCKED`) các ngưỡng trong [acceptance_thresholds.md](acceptance_thresholds.md) & [thresholds_registry.json](thresholds_registry.json) **trước** khi chấm holdout set.
+3. **Khi phát sinh thay đổi bounded area hoặc giao thức lớn** (Guardrail v2, `document_analysis/`, Corpus Identity v2, MCP spec migration): Dùng template ADR trong [release_checklists_and_templates.md](release_checklists_and_templates.md) và cập nhật [AGENTS.md](../../AGENTS.md), [repository_structure.md](../architecture/repository_structure.md).
+4. **Trước khi đóng tuần / tạo checkpoint Git:** Hoàn tất checklist DoD & chạy quality gate + protected-artifact guard + release validator (`scripts/validate_week12_release.py` kiểm tra mọi local markdown link trong `docs/`).

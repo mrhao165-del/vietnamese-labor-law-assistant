@@ -76,9 +76,11 @@ The frozen v1.0 direct path remains `AgentService -> finite LangGraph -> existin
 -> guardrail`. The chat API now uses the v1.1 additive outer `AssistantService` and `RequestMode`:
 `DIRECT_QA` delegates unchanged to the existing `AgentService`; `CASE_ANALYSIS` currently terminates
 in a finite fail-closed `CaseGraph`; `OUT_OF_SCOPE` terminates safely. The `decision_support`
-bounded domain capability now contains only the Week-2 case-intake vocabulary, preliminary issue
-allowlist, provider-neutral extraction port, and one-stage OpenAI-compatible structured adapter. It
-has no runtime wiring, capability calls, case rules, or issue requirements yet.
+bounded domain capability now contains the Week-2 case-intake vocabulary, preliminary issue
+allowlist, provider-neutral extraction port, and one-stage OpenAI-compatible structured adapter,
+plus the Week-3 offline `issue_registry.py`, `missing_facts.py`, and `clarification.py` modules
+(alongside `evaluation/case_missing_facts.py`). It still has no runtime `CaseGraph` wiring,
+capability calls, or substantive case-decision rules yet.
 
 `AgentIntent` remains a direct-QA tool-plan contract and `WorkflowStatus` remains an execution
 status; `CLARIFICATION_REQUIRED` is not a request mode. No decision-support MCP server is planned
