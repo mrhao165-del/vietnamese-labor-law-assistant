@@ -52,6 +52,7 @@ from .case_models import (
     CaseIssueSnapshotResponse,
     CaseResponse,
     CaseTimelineResponse,
+    DocumentDeleteResult,
     FactConflictGroupResponse,
     TemporalConflictResponse,
 )
@@ -844,6 +845,152 @@ class CaseRepository:
             raise CaseRepositoryError("failed to list case documents") from exc
         finally:
             engine.dispose()
+
+    def get_document(
+        self, case_id: str, document_id: str, *, owner_id: str | None = None
+    ) -> CaseDocumentRecord:
+        """Fetch one persisted document metadata record belonging to case_id."""
+        engine = self._run_with_engine()
+        try:
+            with engine.connect() as conn:
+                self._load_authorized_case_row(conn, case_id, owner_id)
+                row = (
+                    conn.execute(
+                        select(case_documents_table).where(
+                            and_(
+                                case_documents_table.c.case_id == case_id,
+                                case_documents_table.c.id == document_id,
+                            )
+                        )
+                    )
+                    .mappings()
+                    .first()
+                )
+                if row is None:
+                    raise CaseNotFoundError(f"document {document_id} not found")
+                return _row_to_document(row)
+        except (CaseNotFoundError, CaseOwnershipError):
+            raise
+        except (OSError, sqlite3.Error, SQLAlchemyError) as exc:
+            raise CaseRepositoryError("failed to load case document") from exc
+        finally:
+            engine.dispose()
+
+    def delete_document(
+        self, case_id: str, document_id: str, *, owner_id: str | None = None
+    ) -> DocumentDeleteResult:
+        """Delete one case document row and invoke post-commit physical attachment cleanup."""
+        engine = self._run_with_engine()
+        target_doc: CaseDocumentRecord | None = None
+        deleted = False
+        try:
+            with engine.begin() as conn:
+                self._load_authorized_case_row(conn, case_id, owner_id)
+                row = (
+                    conn.execute(
+                        select(case_documents_table).where(
+                            and_(
+                                case_documents_table.c.case_id == case_id,
+                                case_documents_table.c.id == document_id,
+                            )
+                        )
+                    )
+                    .mappings()
+                    .first()
+                )
+                if row is None:
+                    return DocumentDeleteResult(
+                        case_id=case_id,
+                        document_id=document_id,
+                        deleted=False,
+                        attachment_cleaned=False,
+                    )
+                target_doc = _row_to_document(row)
+                result = conn.execute(
+                    delete(case_documents_table).where(
+                        and_(
+                            case_documents_table.c.case_id == case_id,
+                            case_documents_table.c.id == document_id,
+                        )
+                    )
+                )
+                deleted = bool(result.rowcount)
+        except (CaseNotFoundError, CaseOwnershipError):
+            raise
+        except (OSError, sqlite3.Error, SQLAlchemyError) as exc:
+            raise CaseRepositoryError("failed to delete case document") from exc
+        finally:
+            engine.dispose()
+
+        if not deleted or target_doc is None:
+            return DocumentDeleteResult(
+                case_id=case_id,
+                document_id=document_id,
+                deleted=False,
+                attachment_cleaned=False,
+            )
+
+        cleaned = True
+        if self.attachment_cleanup_hook is not None:
+            try:
+                failed_ids = list(self.attachment_cleanup_hook.delete_attachments([target_doc]))
+                cleaned = target_doc.id not in failed_ids
+            except Exception as exc:
+                structlog.get_logger(__name__).warning(
+                    "document_attachment_cleanup_failed",
+                    case_id=case_id,
+                    document_id=document_id,
+                    exception_type=type(exc).__name__,
+                )
+                cleaned = False
+        return DocumentDeleteResult(
+            case_id=case_id,
+            document_id=document_id,
+            deleted=True,
+            attachment_cleaned=cleaned,
+        )
+
+    def purge_expired_documents(self, *, now_iso: str | None = None) -> list[str]:
+        """Remove documents past retention_expires_at and invoke attachment cleanup hook."""
+        cutoff = now_iso or _now()
+        engine = self._run_with_engine()
+        expired_docs: list[CaseDocumentRecord] = []
+        try:
+            with engine.begin() as conn:
+                rows = (
+                    conn.execute(
+                        select(case_documents_table).where(
+                            and_(
+                                case_documents_table.c.retention_expires_at.is_not(None),
+                                case_documents_table.c.retention_expires_at <= cutoff,
+                            )
+                        )
+                    )
+                    .mappings()
+                    .all()
+                )
+                expired_docs = [_row_to_document(item) for item in rows]
+                if expired_docs:
+                    conn.execute(
+                        delete(case_documents_table).where(
+                            case_documents_table.c.id.in_([doc.id for doc in expired_docs])
+                        )
+                    )
+        except (OSError, sqlite3.Error, SQLAlchemyError) as exc:
+            raise CaseRepositoryError("failed to purge expired case documents") from exc
+        finally:
+            engine.dispose()
+
+        if expired_docs and self.attachment_cleanup_hook is not None:
+            try:
+                self.attachment_cleanup_hook.delete_attachments(expired_docs)
+            except Exception as exc:
+                structlog.get_logger(__name__).warning(
+                    "expired_attachment_cleanup_failed",
+                    expired_count=len(expired_docs),
+                    exception_type=type(exc).__name__,
+                )
+        return [doc.id for doc in expired_docs]
 
     def record_event(
         self,

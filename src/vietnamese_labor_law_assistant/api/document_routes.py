@@ -1,0 +1,196 @@
+"""Thin FastAPI router exposing untrusted Week-11 case document upload and management."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+
+from vietnamese_labor_law_assistant.document_analysis.models import UploadRejectionCode
+from vietnamese_labor_law_assistant.document_analysis.provenance import (
+    build_guardrail_document_artifacts,
+)
+from vietnamese_labor_law_assistant.document_analysis.security import DocumentSecurityError
+from vietnamese_labor_law_assistant.document_analysis.service import DocumentAnalysisService
+
+from .case_models import CaseDocumentRecord, DocumentUploadResponse
+from .case_repository import (
+    CaseNotFoundError,
+    CaseOwnershipError,
+    CaseRepository,
+    CaseRepositoryError,
+    CaseValidationError,
+)
+from .dependencies import resolve_case_repository, resolve_document_analysis_service
+
+_STREAM_READ_BYTES = 65536
+
+_REJECTION_HTTP_STATUS: dict[UploadRejectionCode, int] = {
+    UploadRejectionCode.PATH_TRAVERSAL_REJECTED: 400,
+    UploadRejectionCode.INVALID_STORAGE_PATH: 400,
+    UploadRejectionCode.PUBLIC_UPLOAD_DISABLED: 403,
+    UploadRejectionCode.FILE_TOO_LARGE: 413,
+    UploadRejectionCode.ARCHIVE_EXPANSION_LIMIT_EXCEEDED: 413,
+    UploadRejectionCode.UNSUPPORTED_FILE_TYPE: 415,
+    UploadRejectionCode.FILE_SIGNATURE_MISMATCH: 415,
+    UploadRejectionCode.MALFORMED_DOCUMENT: 422,
+    UploadRejectionCode.ENCRYPTED_DOCUMENT: 422,
+    UploadRejectionCode.EMPTY_DOCUMENT: 422,
+    UploadRejectionCode.DOCUMENT_PARSE_TIMEOUT: 504,
+}
+
+
+def _map_document_repo_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, CaseNotFoundError):
+        code = "DOCUMENT_NOT_FOUND" if "document" in str(exc).lower() else "CASE_NOT_FOUND"
+        return HTTPException(status_code=404, detail=code)
+    if isinstance(exc, CaseOwnershipError):
+        return HTTPException(status_code=403, detail="CASE_OWNERSHIP_FORBIDDEN")
+    if isinstance(exc, CaseValidationError):
+        return HTTPException(status_code=422, detail="INVALID_CASE_PAYLOAD")
+    return HTTPException(status_code=503, detail="CASE_MEMORY_UNAVAILABLE")
+
+
+def _map_security_error(exc: DocumentSecurityError) -> HTTPException:
+    status_code = _REJECTION_HTTP_STATUS.get(exc.code, 400)
+    return HTTPException(status_code=status_code, detail=exc.code.value)
+
+
+async def _read_bounded_upload_bytes(upload: UploadFile, max_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    try:
+        while True:
+            chunk = await upload.read(_STREAM_READ_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(
+                    status_code=413,
+                    detail=UploadRejectionCode.FILE_TOO_LARGE.value,
+                )
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        await upload.close()
+
+
+def create_document_router() -> APIRouter:
+    """Build thin HTTP routes delegating upload controls to document_analysis and persistence."""
+    router = APIRouter(prefix="/api/v1/cases/{case_id}/documents", tags=["documents"])
+
+    @router.post("", response_model=DocumentUploadResponse, status_code=201)
+    async def upload_case_document(
+        case_id: str,
+        file: Annotated[UploadFile, File()],
+        case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
+        doc_service: Annotated[DocumentAnalysisService, Depends(resolve_document_analysis_service)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
+    ) -> DocumentUploadResponse:
+        if case_repo.deployment_profile == "public":
+            await file.close()
+            raise HTTPException(
+                status_code=403,
+                detail=UploadRejectionCode.PUBLIC_UPLOAD_DISABLED.value,
+            )
+        try:
+            case_repo.get_case(case_id, owner_id=owner_id)
+        except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
+            await file.close()
+            raise _map_document_repo_error(exc) from exc
+
+        raw_bytes = await _read_bounded_upload_bytes(file, doc_service.policy.max_compressed_bytes)
+
+        try:
+            parsed = await asyncio.to_thread(
+                doc_service.ingest_and_parse,
+                case_id=case_id,
+                filename=file.filename,
+                content_type=file.content_type,
+                raw_bytes=raw_bytes,
+                owner_id=owner_id,
+            )
+        except DocumentSecurityError as exc:
+            raise _map_security_error(exc) from exc
+
+        try:
+            record = CaseDocumentRecord(
+                id=parsed.document_id,
+                case_id=case_id,
+                owner_id=owner_id,
+                stored_filename=parsed.stored_filename,
+                display_name_sanitized=parsed.display_name_sanitized,
+                media_type=parsed.media_type,
+                compressed_size_bytes=parsed.compressed_size_bytes,
+                expanded_size_bytes=parsed.expanded_size_bytes,
+                sha256=parsed.sha256,
+                extraction_quality=parsed.extraction_quality.value,
+                retention_expires_at=parsed.retention_expires_at,
+                created_at=parsed.created_at,
+            )
+            stored_record = case_repo.register_document(case_id, record, owner_id=owner_id)
+            user_refs, _ = build_guardrail_document_artifacts(parsed)
+            return DocumentUploadResponse(
+                document=stored_record,
+                fact_policy=parsed.fact_policy,
+                page_count=parsed.page_count,
+                scan_only_pages=list(parsed.scan_only_pages),
+                ocr_attempted=parsed.ocr_attempted,
+                evidences=list(parsed.evidences),
+                user_document_refs=list(user_refs),
+                prompt_injection_signals=list(parsed.prompt_injection_signals),
+                warnings_vi=list(parsed.warnings_vi),
+                parse_latency_ms=parsed.parse_latency_ms,
+            )
+        except (
+            CaseNotFoundError,
+            CaseOwnershipError,
+            CaseValidationError,
+            CaseRepositoryError,
+        ) as exc:
+            doc_service.delete_stored_artifact(parsed.stored_filename)
+            raise _map_document_repo_error(exc) from exc
+        except Exception:
+            doc_service.delete_stored_artifact(parsed.stored_filename)
+            raise
+
+    @router.get("", response_model=list[CaseDocumentRecord])
+    def list_case_documents(
+        case_id: str,
+        case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
+    ) -> list[CaseDocumentRecord]:
+        try:
+            return case_repo.list_documents(case_id, owner_id=owner_id)
+        except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
+            raise _map_document_repo_error(exc) from exc
+
+    @router.get("/{document_id}", response_model=CaseDocumentRecord)
+    def get_case_document(
+        case_id: str,
+        document_id: str,
+        case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
+    ) -> CaseDocumentRecord:
+        try:
+            return case_repo.get_document(case_id, document_id, owner_id=owner_id)
+        except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
+            raise _map_document_repo_error(exc) from exc
+
+    @router.delete("/{document_id}", status_code=204)
+    def delete_case_document(
+        case_id: str,
+        document_id: str,
+        case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
+    ) -> None:
+        try:
+            deleted = case_repo.delete_document(case_id, document_id, owner_id=owner_id)
+        except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
+            raise _map_document_repo_error(exc) from exc
+        if not deleted.deleted:
+            raise HTTPException(status_code=404, detail="DOCUMENT_NOT_FOUND")
+
+    return router

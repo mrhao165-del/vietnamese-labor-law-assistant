@@ -99,15 +99,22 @@ LLM imports), and Guardrail v2
 (`guardrails/claim_kinds.py`, `guardrails/provenance.py`, `guardrails/verifier_registry.py`,
 `guardrails/decision_support.py` wrapping unchanged `CitationGuardrailService`), paired with
 SQLAlchemy 2.0 Core + Alembic migrations (`api/db_schema.py`, `alembic/`, `api/case_models.py`,
-`api/case_repository.py`, `api/case_routes.py`), `agent/case_evidence_executor.py`,
+`api/case_repository.py`, `api/case_routes.py`, `api/document_routes.py`),
+`document_analysis/` (`models.py`, `protocols.py`, `security.py`, `parser_docx.py`, `parser_pdf.py`
+using `pymupdf` strictly without silent OCR, `provenance.py` -> `UserDocumentRef`, and
+`service.py`), `agent/case_evidence_executor.py`,
 `agent/case_guardrail_runner.py` (per-ref `source_texts_by_ref` isolation across turns), evaluation
-modules (`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif,memory,timeline}.py`
+modules (`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif,memory,timeline,document_analysis}.py`
 plus `evaluation/v1_2_review_packets.py`), additive fail-closed API fields (`request_mode`, `case_id`,
-`case_summary` filtered by released claims, including `timeline_events` and `temporal_conflicts`), and
+`case_summary` filtered by released claims, including `timeline_events` and `temporal_conflicts`),
+`/api/v1/cases/{case_id}/documents` untrusted DOCX/PDF upload + cascade disk cleanup (disabled on
+`public` profile until Week 15 auth/rate-limit), and
 `v1.2`/`v1.3` React panels (`CaseAnalysisSections` + `LegalTimelineSection`) with fixed
-non-legal-advice disclaimer. Secure document analysis (`v1.3` Week 11), temporal corpus (`v2.0`),
-and additional MCP servers remain planned. Through Week 10 (`v1.3`), all 5 LOCKED Case Memory gates
-(`16/16` offline scenarios) and all 4 LOCKED Legal Timeline gates (`24/24` offline scenarios) pass; in
+non-legal-advice disclaimer. Contract-vs-law comparison (`v1.3` Week 12), upload frontend UI (`v1.3`
+Week 12), temporal corpus (`v2.0`), and additional MCP servers remain planned. Through Week 11
+(`v1.3`), all 5 LOCKED Case Memory gates (`16/16` offline scenarios), all 4 LOCKED Legal Timeline
+gates (`24/24` offline scenarios), and all 6 LOCKED Secure Document Analysis gates (`30/30` offline
+scenarios) pass; in
 `v1.2`, all
 18 offline gates and all 3 live CPU LLM gates (`gemini-3.1-flash-lite`, `8/8` turns,
 `p50=15893.099 ms <= 30000`, `p95=49818.454 ms <= 60000`, `max_llm_calls=2 <= 3`) pass, with
@@ -116,6 +123,7 @@ external independent human review of the draft holdout datasets still open befor
 [Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md),
 [Guardrail v2 provenance ADR](docs/architecture/adr_guardrail_v2_provenance.md),
 [Persistence & Case Memory ADR](docs/architecture/adr_persistence_case_memory.md),
+[Document Analysis boundary ADR](docs/architecture/adr_document_analysis_boundary.md),
 [v1.3 lockfile manifest](docs/releases/v1_3_lockfile_manifest.json),
 [v1.1 release notes](docs/releases/v1_1_release_notes.md),
 [v1.2 release notes](docs/releases/v1_2_release_notes.md), and

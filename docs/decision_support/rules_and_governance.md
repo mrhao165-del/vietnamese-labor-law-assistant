@@ -58,7 +58,7 @@ frontend (React/Vite/TS) --HTTP/same-origin--> api (FastAPI + SQLite/Alembic)
 | `mcp_clients` | `IMPLEMENTED` | `common`, `mcp_servers.*.schemas`, `calculator.models` | `retrieval.service`, `calculator.rules`, `api`, `agent` |
 | `agent` | `IMPLEMENTED` | `common`, `mcp_clients`, `guardrails`, `decision_support` (port/contract) | `retrieval.service`, `retrieval.qdrant_store`, `calculator.rules`, `mcp_servers.*.server`, `api` |
 | `decision_support` | `PARTIAL` (W7) | `common`, `guardrails` (types), `calculator.enums`/`models` (read-only contract nếu cần) | `api`, `fastapi`, `mcp_clients`, `mcp_servers`, `qdrant_client`, `agent.service` |
-| `document_analysis` | `PLANNED` (W11) | `common`, `python-docx`, `PyMuPDF` (fitz) | `ingestion` (tách trust boundary!), `api`, `qdrant_client`, `agent` |
+| `document_analysis` | `IMPLEMENTED` *(W11)* | `common`, `python-docx`, `pymupdf`, `guardrails.provenance` / `DocumentSourceRecord` (read-only) | `ingestion` (tách trust boundary!), `api`, `agent`, `decision_support`, `retrieval`, `calculator`, `qdrant_client`, `openai` |
 | `api` | `IMPLEMENTED` | Composition root: wire `agent`, `generation`, `retrieval`, `guardrails`, persistence | Không chứa rule pháp lý, không bypass `AssistantService` cho `/api/v1/chat` |
 | `evaluation` | `IMPLEMENTED` | Các contract/service cần đánh giá (chỉ đọc canonical data) | Không gọi live LLM mặc định trong unit test |
 

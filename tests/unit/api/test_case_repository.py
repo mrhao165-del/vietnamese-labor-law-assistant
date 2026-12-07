@@ -572,3 +572,103 @@ def test_case_repository_sync_case_events_and_timeline_reconciliation(tmp_path: 
         repo.sync_case_events(case.id, [], owner_id="owner-b")
     with pytest.raises(CaseOwnershipError):
         repo.get_case_timeline(case.id, owner_id="owner-b")
+
+
+def test_case_repository_document_get_delete_and_purge_expired(tmp_path: Path) -> None:
+    db_path = tmp_path / "doc_ops.sqlite3"
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    deleted_docs: list[str] = []
+
+    class _TrackingCleanup:
+        def __init__(self, *, fail: bool = False) -> None:
+            self.fail = fail
+
+        def delete_attachments(self, documents: Sequence[CaseDocumentRecord]) -> tuple[str, ...]:
+            if self.fail:
+                raise RuntimeError("cleanup boom")
+            for doc in documents:
+                (uploads / doc.stored_filename).unlink(missing_ok=True)
+                deleted_docs.append(doc.id)
+            return ()
+
+    repo = CaseRepository(db_path, attachment_cleanup_hook=_TrackingCleanup())
+    repo.initialize()
+    case = repo.create_case("Doc lifecycle")
+
+    f1 = uploads / "44444444-4444-4444-8444-444444444444.docx"
+    f2 = uploads / "55555555-5555-4555-8555-555555555555.pdf"
+    f3 = uploads / "66666666-6666-4666-8666-666666666666.pdf"
+    for f in (f1, f2, f3):
+        f.write_bytes(b"payload")
+
+    doc1 = repo.register_document(
+        case.id,
+        CaseDocumentRecord(
+            id="doc-1",
+            case_id=case.id,
+            stored_filename=f1.name,
+            display_name_sanitized="one.docx",
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            compressed_size_bytes=7,
+            expanded_size_bytes=12,
+            sha256="1" * 64,
+            extraction_quality="OK",
+            retention_expires_at="2026-12-10T00:00:00+00:00",
+            created_at="2026-12-07T00:00:00+00:00",
+        ),
+    )
+    doc_expired = repo.register_document(
+        case.id,
+        CaseDocumentRecord(
+            id="doc-expired",
+            case_id=case.id,
+            stored_filename=f2.name,
+            display_name_sanitized="expired.pdf",
+            media_type="application/pdf",
+            compressed_size_bytes=7,
+            expanded_size_bytes=7,
+            sha256="2" * 64,
+            extraction_quality="OK",
+            retention_expires_at="2025-01-01T00:00:00+00:00",
+            created_at="2025-01-01T00:00:00+00:00",
+        ),
+    )
+    doc_fail_hook = repo.register_document(
+        case.id,
+        CaseDocumentRecord(
+            id="doc-fail-hook",
+            case_id=case.id,
+            stored_filename=f3.name,
+            display_name_sanitized="keep.pdf",
+            media_type="application/pdf",
+            compressed_size_bytes=7,
+            expanded_size_bytes=7,
+            sha256="3" * 64,
+            extraction_quality="OK",
+            created_at="2026-12-07T00:00:00+00:00",
+        ),
+    )
+
+    loaded = repo.get_document(case.id, doc1.id)
+    assert loaded.id == doc1.id
+    with pytest.raises(CaseNotFoundError):
+        repo.get_document(case.id, "missing-doc")
+
+    miss_del = repo.delete_document(case.id, "missing-doc")
+    assert miss_del.deleted is False and miss_del.attachment_cleaned is False
+
+    ok_del = repo.delete_document(case.id, doc1.id)
+    assert ok_del.deleted is True and ok_del.attachment_cleaned is True
+    assert not f1.exists()
+    assert doc1.id in deleted_docs
+
+    purged = repo.purge_expired_documents(now_iso="2026-12-07T12:00:00+00:00")
+    assert purged == [doc_expired.id]
+    assert not f2.exists()
+
+    fail_repo = CaseRepository(db_path, attachment_cleanup_hook=_TrackingCleanup(fail=True))
+    fail_del = fail_repo.delete_document(case.id, doc_fail_hook.id)
+    assert fail_del.deleted is True and fail_del.attachment_cleaned is False
+    assert repo.list_documents(case.id) == []
+    assert repo.count_orphans()["case_documents"] == 0

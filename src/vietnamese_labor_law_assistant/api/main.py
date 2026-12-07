@@ -27,6 +27,7 @@ from vietnamese_labor_law_assistant.decision_support.case_merge import (
     project_active_intake_result,
 )
 from vietnamese_labor_law_assistant.decision_support.models import CandidateIssue, CaseFact
+from vietnamese_labor_law_assistant.document_analysis.models import DocumentSecurityPolicy
 from vietnamese_labor_law_assistant.generation.models import (
     ErrorResponse,
     QueryRequest,
@@ -70,6 +71,7 @@ from .dependencies import (
     readiness,
     resolve_case_repository,
 )
+from .document_routes import create_document_router
 from .public_mapper import (
     case_summary_for,
     citations_for,
@@ -286,6 +288,8 @@ def create_app(
 
     app = FastAPI(title="Vietnamese Labor Law AI Assistant", version="0.2.0", lifespan=lifespan)
     app.state.deployment_profile = active_settings.deployment_profile
+    app.state.document_storage_root = active_settings.document_storage_root
+    app.state.document_security_policy = DocumentSecurityPolicy.from_settings(active_settings)
     ensure_supported_production_retrieval_mode(active_settings)
     origins = [
         item.strip() for item in active_settings.cors_allowed_origins.split(",") if item.strip()
@@ -374,6 +378,7 @@ def create_app(
         )
 
     app.include_router(create_case_router())
+    app.include_router(create_document_router())
 
     @app.post(
         "/api/v1/chat", response_model=ChatResponse, responses={503: {"model": ErrorResponse}}

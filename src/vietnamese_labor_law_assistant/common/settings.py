@@ -82,6 +82,19 @@ class Settings(BaseSettings):
     deployment_profile: Literal["local", "public"] = "local"
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:8080"
     api_max_page_size: int = Field(default=50, ge=1, le=100)
+    document_storage_root: Path = Path("data/runtime/uploads")
+    document_max_compressed_bytes: int = Field(
+        default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024
+    )
+    document_max_expanded_bytes: int = Field(
+        default=50 * 1024 * 1024, ge=1024, le=200 * 1024 * 1024
+    )
+    document_max_archive_entries: int = Field(default=1000, ge=1, le=10000)
+    document_max_compression_ratio: float = Field(default=100.0, ge=1.0, le=500.0)
+    document_max_pdf_pages: int = Field(default=200, ge=1, le=2000)
+    document_parse_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
+    document_retention_hours: int | None = Field(default=168, ge=1, le=8760)
+    document_public_upload_enabled: bool = False
 
     @field_validator("llm_model")
     @classmethod
@@ -117,6 +130,13 @@ class Settings(BaseSettings):
                 and parsed.hostname == "generativelanguage.googleapis.com"
             ):
                 self.llm_provider = "gemini_openai_compatible"
+        if self.document_max_expanded_bytes < self.document_max_compressed_bytes:
+            raise ValueError("DOCUMENT_MAX_EXPANDED_BYTES must be >= DOCUMENT_MAX_COMPRESSED_BYTES")
+        if self.deployment_profile == "public" and self.document_public_upload_enabled:
+            raise ValueError(
+                "PUBLIC_UPLOAD_REQUIRES_AUTH_AND_RATE_LIMIT: public uploads are blocked "
+                "until authentication, authorization, and rate limiting are enabled"
+            )
         return self
 
     @property

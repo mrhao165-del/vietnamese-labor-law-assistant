@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal, cast
 
 from fastapi import Depends, HTTPException, Request
@@ -29,6 +31,12 @@ from vietnamese_labor_law_assistant.decision_support.intake import (
 )
 from vietnamese_labor_law_assistant.decision_support.policies import CaseAnalysisPolicy
 from vietnamese_labor_law_assistant.decision_support.service import DecisionSupportRuleService
+from vietnamese_labor_law_assistant.document_analysis.models import DocumentSecurityPolicy
+from vietnamese_labor_law_assistant.document_analysis.security import (
+    DocumentSecurityError,
+    LocalSafeDocumentStorage,
+)
+from vietnamese_labor_law_assistant.document_analysis.service import DocumentAnalysisService
 from vietnamese_labor_law_assistant.generation.llm import OpenAICompatibleLegalAnswerGenerator
 from vietnamese_labor_law_assistant.generation.service import RagService
 from vietnamese_labor_law_assistant.guardrails.decision_support import (
@@ -43,9 +51,28 @@ from vietnamese_labor_law_assistant.mcp_clients.legal_retrieval import LegalRetr
 from vietnamese_labor_law_assistant.retrieval import factory as retrieval_factory
 from vietnamese_labor_law_assistant.retrieval.embeddings import BgeM3EmbeddingProvider
 
+from .case_models import CaseDocumentRecord
 from .case_repository import CaseRepository, CaseRepositoryError
 from .conversation_repository import ConversationRepository
 from .db_schema import DatabaseMigrationError, current_database_revision
+
+
+class LocalAttachmentCleanupHook:
+    """Post-commit cleanup hook unlinking persisted case documents inside safe storage."""
+
+    def __init__(self, storage_root: Path) -> None:
+        self.storage = LocalSafeDocumentStorage(storage_root)
+
+    def delete_attachments(self, documents: Sequence[CaseDocumentRecord]) -> tuple[str, ...]:
+        failed: list[str] = []
+        for doc in documents:
+            try:
+                if not self.storage.delete_stored_filename(doc.stored_filename):
+                    failed.append(doc.id)
+            except (DocumentSecurityError, OSError):
+                failed.append(doc.id)
+        return tuple(failed)
+
 
 PRODUCTION_RETRIEVAL_MODES = retrieval_factory.PRODUCTION_RETRIEVAL_MODES
 ensure_supported_production_retrieval_mode = (
@@ -156,6 +183,7 @@ def get_case_repository() -> CaseRepository:
     repository = CaseRepository(
         settings.app_db_path,
         deployment_profile=settings.deployment_profile,
+        attachment_cleanup_hook=LocalAttachmentCleanupHook(settings.document_storage_root),
     )
     repository.initialize()
     return repository
@@ -169,16 +197,48 @@ def resolve_case_repository(
     override = request.app.dependency_overrides.get(get_case_repository)
     if override is not None:
         return cast(CaseRepository, override())
+    settings = get_settings()
     profile: Literal["local", "public"] = getattr(
-        request.app.state, "deployment_profile", get_settings().deployment_profile
+        request.app.state, "deployment_profile", settings.deployment_profile
+    )
+    storage_root = Path(
+        getattr(request.app.state, "document_storage_root", settings.document_storage_root)
     )
     try:
         case_repo = CaseRepository(
             repository.database_path,
             deployment_profile=profile,
+            attachment_cleanup_hook=LocalAttachmentCleanupHook(storage_root),
         )
         if current_database_revision(repository.database_path) != "0002_case_memory_tables":
             case_repo.initialize()
         return case_repo
     except (DatabaseMigrationError, CaseRepositoryError) as exc:
         raise HTTPException(status_code=503, detail="CASE_MEMORY_UNAVAILABLE") from exc
+
+
+@lru_cache(maxsize=1)
+def get_document_analysis_service() -> DocumentAnalysisService:
+    settings = get_settings()
+    return DocumentAnalysisService(
+        storage=LocalSafeDocumentStorage(settings.document_storage_root),
+        policy=DocumentSecurityPolicy.from_settings(settings),
+    )
+
+
+def resolve_document_analysis_service(request: Request) -> DocumentAnalysisService:
+    """Resolve DocumentAnalysisService honoring test overrides and app-state storage paths."""
+    override = request.app.dependency_overrides.get(get_document_analysis_service)
+    if override is not None:
+        return cast(DocumentAnalysisService, override())
+    settings = get_settings()
+    storage_root = Path(
+        getattr(request.app.state, "document_storage_root", settings.document_storage_root)
+    )
+    policy = getattr(request.app.state, "document_security_policy", None)
+    if not isinstance(policy, DocumentSecurityPolicy):
+        policy = DocumentSecurityPolicy.from_settings(settings)
+    return DocumentAnalysisService(
+        storage=LocalSafeDocumentStorage(storage_root),
+        policy=policy,
+    )

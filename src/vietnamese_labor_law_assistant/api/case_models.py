@@ -17,6 +17,11 @@ from vietnamese_labor_law_assistant.decision_support.case_merge import (
 )
 from vietnamese_labor_law_assistant.decision_support.enums import AssertionMode
 from vietnamese_labor_law_assistant.decision_support.models import NormalizedValue, SourceSpan
+from vietnamese_labor_law_assistant.document_analysis.models import (
+    DocumentEvidence,
+    DocumentFactPolicy,
+)
+from vietnamese_labor_law_assistant.guardrails.provenance import UserDocumentRef
 
 _UUID_STORED_FILENAME_PATTERN = (
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,10}$"
@@ -270,3 +275,27 @@ class AttachmentCleanupHook(Protocol):
     """Post-commit storage hook deleting physical attachment files when a case is deleted."""
 
     def delete_attachments(self, documents: Sequence[CaseDocumentRecord]) -> tuple[str, ...]: ...
+
+
+class DocumentDeleteResult(_StrictCaseApiModel):
+    """Delete outcome for a single case document including physical file cleanup status."""
+
+    case_id: str
+    document_id: str
+    deleted: bool
+    attachment_cleaned: bool = False
+
+
+class DocumentUploadResponse(_StrictCaseApiModel):
+    """Structured Week-11 response returned after secure document upload and analysis."""
+
+    document: CaseDocumentRecord
+    fact_policy: DocumentFactPolicy
+    page_count: int | None = None
+    scan_only_pages: list[int] = Field(default_factory=list)
+    ocr_attempted: Literal[False] = False
+    evidences: list[DocumentEvidence] = Field(default_factory=list)
+    user_document_refs: list[UserDocumentRef] = Field(default_factory=list)
+    prompt_injection_signals: list[str] = Field(default_factory=list)
+    warnings_vi: list[str] = Field(default_factory=list)
+    parse_latency_ms: float
