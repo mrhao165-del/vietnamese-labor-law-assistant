@@ -54,6 +54,21 @@ _TEMPLATES_BY_KEY: Mapping[str, str] = {
         "Bạn vui lòng cung cấp ngày kết thúc hợp đồng chính xác ghi trên hợp đồng "
         "(theo định dạng DD/MM/YYYY)?"
     ),
+    "CONTRACT_SIGNED_DATE": (
+        "Bạn vui lòng cho biết ngày ký kết hợp đồng lao động chính xác (theo định dạng DD/MM/YYYY)?"
+    ),
+    "WAGE_DUE_DATE": (
+        "Bạn vui lòng cho biết ngày đến hạn trả lương chính xác theo thỏa thuận/quy chế "
+        "(theo định dạng DD/MM/YYYY)?"
+    ),
+    "NOTICE_GIVEN_DATE": (
+        "Bạn vui lòng cho biết ngày chính xác bạn đã gửi thông báo hoặc nộp đơn xin nghỉ việc "
+        "(theo định dạng DD/MM/YYYY)?"
+    ),
+    "TERMINATION_EFFECTIVE_DATE": (
+        "Bạn vui lòng cho biết ngày dự kiến chấm dứt hợp đồng hoặc nghỉ việc chính xác "
+        "(theo định dạng DD/MM/YYYY)?"
+    ),
     "CONTRACT_DURATION": "Thời hạn cụ thể ghi trong hợp đồng lao động là bao nhiêu tháng hoặc năm?",
     "CONTRACT_RENEWAL_COUNT": "Hợp đồng này đã được ký lại hoặc gia hạn mấy lần?",
     "TERMINATION_SPECIAL_CASE": (

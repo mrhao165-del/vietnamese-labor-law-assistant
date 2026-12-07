@@ -640,3 +640,39 @@ def test_build_evidence_plan_duration_parsing_special_occupation_and_issue_cap()
     )
     assert any(e.reason_code == "ISSUE_CAP_EXCEEDED" for e in capped_plan.skipped_entries)
     assert any(e.reason_code == "NON_EXACT_DATE" for e in capped_plan.skipped_entries)
+
+    # 4. Timeline gate blocks RELATIVE/INVALID end dates and CONTRACT_END_BEFORE_SIGNED conflicts.
+    rel_intake = _intake(
+        (IssueCode.CONTRACT_TERM,),
+        (
+            _fact("CF-1", "CONTRACT_TYPE", "FIXED_TERM"),
+            _fact("CF-2", "CONTRACT_START_DATE", "2025-01-01", fact_type="DATE"),
+            _fact(
+                "CF-3",
+                "CONTRACT_END_DATE",
+                "khoảng ngày 15/03/2026",
+                fact_type="TEMPORAL_EXPRESSION",
+            ),
+        ),
+    )
+    rel_plan = build_evidence_plan(
+        rel_intake, [_refined(IssueCode.CONTRACT_TERM, RefinedIssueStatus.ACTIVE)]
+    )
+    assert rel_plan.total_calculator_calls == 0
+    assert any(e.reason_code == "MISSING_OR_NON_EXACT_END_DATE" for e in rel_plan.skipped_entries)
+
+    signed_conflict_intake = _intake(
+        (IssueCode.CONTRACT_TERM,),
+        (
+            _fact("CF-1", "CONTRACT_TYPE", "FIXED_TERM"),
+            _fact("CF-2", "CONTRACT_SIGNED_DATE", "2026-09-01", fact_type="DATE"),
+            _fact("CF-3", "CONTRACT_START_DATE", "2025-01-01", fact_type="DATE"),
+            _fact("CF-4", "CONTRACT_END_DATE", "2026-06-01", fact_type="DATE"),
+        ),
+    )
+    signed_conflict_plan = build_evidence_plan(
+        signed_conflict_intake,
+        [_refined(IssueCode.CONTRACT_TERM, RefinedIssueStatus.ACTIVE)],
+    )
+    assert signed_conflict_plan.total_calculator_calls == 0
+    assert any(e.reason_code == "CONFLICTING_FACTS" for e in signed_conflict_plan.skipped_entries)

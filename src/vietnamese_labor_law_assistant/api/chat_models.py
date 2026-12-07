@@ -166,6 +166,33 @@ class GuardrailV2SummaryResponse(BaseModel):
     failed_closed: bool = False
 
 
+class TimelineEventSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: str
+    event_type: str
+    date_value: str
+    date_precision: str
+    raw_expression: str | None = None
+    assertion_mode: str
+    verification_status: str
+    source_type: str
+    source_ref: str
+    conflict_group_id: str | None = None
+    calculator_eligible: bool = False
+
+
+class TemporalConflictSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conflict_group_id: str
+    conflict_kind: str
+    event_ids: list[str] = Field(default_factory=list)
+    event_types: list[str] = Field(default_factory=list)
+    reason_vi: str
+    blocks_calculator: bool = True
+
+
 class CaseTelemetrySummaryResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -195,6 +222,8 @@ class CaseSummaryResponse(BaseModel):
     decision_options: list[DecisionOptionSummaryResponse] = Field(default_factory=list)
     guardrail_claims: list[GuardrailClaimSummaryResponse] = Field(default_factory=list)
     guardrail_summary: GuardrailV2SummaryResponse | None = None
+    timeline_events: list[TimelineEventSummaryResponse] = Field(default_factory=list)
+    temporal_conflicts: list[TemporalConflictSummaryResponse] = Field(default_factory=list)
     telemetry: CaseTelemetrySummaryResponse | None = None
     disclaimer_vi: str | None = None
 

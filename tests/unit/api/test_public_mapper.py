@@ -618,3 +618,70 @@ def test_case_summary_for_v1_2_groups_and_fail_closed_anti_leakage() -> None:
         assert blocked_summary.calculator_results == []
         assert blocked_summary.legal_applications == []
         assert blocked_summary.decision_options == []
+
+
+def test_case_summary_maps_timeline_events_and_temporal_conflicts() -> None:
+    from vietnamese_labor_law_assistant.decision_support.models import SourceSpan
+    from vietnamese_labor_law_assistant.decision_support.timeline import (
+        CaseEvent,
+        CaseEventType,
+        DatePrecision,
+        build_timeline_from_events,
+    )
+
+    empty_summary = case_summary_for(
+        CaseAnalysisResult(
+            request_id="req-empty-tl",
+            status=CaseAnalysisStatus.CLARIFICATION_REQUIRED,
+            message="Cần thêm thông tin.",
+        )
+    )
+    assert empty_summary is not None
+    assert empty_summary.timeline_events == []
+
+    tl = build_timeline_from_events(
+        [
+            CaseEvent(
+                event_id="EVT-001",
+                event_type=CaseEventType.CONTRACT_START,
+                date_value="2026-06-01",
+                date_precision=DatePrecision.EXACT,
+                source_ref="user_message:r1",
+                source_span=SourceSpan(start_offset=0, end_offset=10, text="2026-06-01"),
+                assertion_mode=AssertionMode.EXPLICIT,
+            ),
+            CaseEvent(
+                event_id="EVT-002",
+                event_type=CaseEventType.CONTRACT_END,
+                date_value="2025-05-01",
+                date_precision=DatePrecision.EXACT,
+                source_ref="user_message:r1",
+                source_span=SourceSpan(start_offset=0, end_offset=10, text="2025-05-01"),
+                assertion_mode=AssertionMode.EXPLICIT,
+            ),
+            CaseEvent(
+                event_id="EVT-003",
+                event_type=CaseEventType.WAGE_DUE,
+                date_value="2025-03-10",
+                date_precision=DatePrecision.EXACT,
+                source_ref="user_message:r1",
+                source_span=SourceSpan(start_offset=0, end_offset=10, text="2025-03-10"),
+                assertion_mode=AssertionMode.EXPLICIT,
+            ),
+        ]
+    )
+    summary = case_summary_for(
+        CaseAnalysisResult(
+            request_id="req-tl",
+            status=CaseAnalysisStatus.CLARIFICATION_REQUIRED,
+            message="Cần xác nhận lại mốc thời gian.",
+            timeline=tl,
+        )
+    )
+    assert summary is not None
+    assert len(summary.timeline_events) == 3
+    assert len(summary.temporal_conflicts) == 1
+    by_type = {ev.event_type: ev for ev in summary.timeline_events}
+    assert by_type["CONTRACT_START"].calculator_eligible is False
+    assert by_type["CONTRACT_END"].verification_status == "DISPUTED"
+    assert by_type["WAGE_DUE"].calculator_eligible is True

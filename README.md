@@ -93,18 +93,22 @@ additive `guardrails/` capabilities include typed Case Intake (`enums`, `issues`
 modules (`rules.py`, `provenance.py`, `application.py`, `service.py`), deterministic zero-LLM
 `narrative.py`, conditional `DecisionOption` builder (`options.py`), immutable domain-only
 Controlled What-If comparison (`what_if.py`, no dedicated HTTP endpoint), pure append-only Case Memory
-merge/conflict/projection rules (`case_merge.py`, zero database imports), and Guardrail v2
+merge/conflict/projection rules (`case_merge.py`, zero database imports), Week-10 Legal Timeline /
+`DatePrecision` calculator date gate / temporal conflict detection (`timeline.py`, zero database or
+LLM imports), and Guardrail v2
 (`guardrails/claim_kinds.py`, `guardrails/provenance.py`, `guardrails/verifier_registry.py`,
 `guardrails/decision_support.py` wrapping unchanged `CitationGuardrailService`), paired with
 SQLAlchemy 2.0 Core + Alembic migrations (`api/db_schema.py`, `alembic/`, `api/case_models.py`,
 `api/case_repository.py`, `api/case_routes.py`), `agent/case_evidence_executor.py`,
 `agent/case_guardrail_runner.py` (per-ref `source_texts_by_ref` isolation across turns), evaluation
-modules (`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif,memory}.py`
+modules (`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif,memory,timeline}.py`
 plus `evaluation/v1_2_review_packets.py`), additive fail-closed API fields (`request_mode`, `case_id`,
-`case_summary` filtered by released claims), and 6-section `v1.2` React panels (`CaseAnalysisSections`)
-with fixed non-legal-advice disclaimer. Legal timeline (`v1.3` Week 10), secure document analysis
-(`v1.3` Week 11), temporal corpus (`v2.0`), and additional MCP servers remain planned. Through Week 9
-(`v1.3`), all 5 LOCKED Case Memory & Alembic gates pass (`16/16` offline scenarios); in `v1.2`, all
+`case_summary` filtered by released claims, including `timeline_events` and `temporal_conflicts`), and
+`v1.2`/`v1.3` React panels (`CaseAnalysisSections` + `LegalTimelineSection`) with fixed
+non-legal-advice disclaimer. Secure document analysis (`v1.3` Week 11), temporal corpus (`v2.0`),
+and additional MCP servers remain planned. Through Week 10 (`v1.3`), all 5 LOCKED Case Memory gates
+(`16/16` offline scenarios) and all 4 LOCKED Legal Timeline gates (`24/24` offline scenarios) pass; in
+`v1.2`, all
 18 offline gates and all 3 live CPU LLM gates (`gemini-3.1-flash-lite`, `8/8` turns,
 `p50=15893.099 ms <= 30000`, `p95=49818.454 ms <= 60000`, `max_llm_calls=2 <= 3`) pass, with
 external independent human review of the draft holdout datasets still open before freezing
@@ -295,7 +299,7 @@ Do not copy the external file into the repository. `.env` and `.env.*` remain ig
 - `GET /health` — process liveness.
 - `GET /ready` — corpus, retrieval, reranker, LLM configuration, semantic scorer, and SQLite checks.
 - `POST /api/v1/chat` — finite Agent chat (supports optional `case_id` resume for `CASE_ANALYSIS`).
-- `GET|POST /api/v1/cases`, `GET|DELETE /api/v1/cases/{id}`, `GET /api/v1/cases/{id}/facts`, `POST /api/v1/cases/{id}/facts/correct`, `POST /api/v1/cases/{id}/conversations/{conversation_id}` — append-only Case Memory & cascade delete (`X-Owner-ID` enforced when `DEPLOYMENT_PROFILE=public`).
+- `GET|POST /api/v1/cases`, `GET|DELETE /api/v1/cases/{id}`, `GET /api/v1/cases/{id}/timeline`, `GET /api/v1/cases/{id}/facts`, `POST /api/v1/cases/{id}/facts/correct`, `POST /api/v1/cases/{id}/conversations/{conversation_id}` — append-only Case Memory, Legal Timeline & cascade delete (`X-Owner-ID` enforced when `DEPLOYMENT_PROFILE=public`).
 - `GET|POST /api/v1/conversations` — local conversation history.
 - `GET /api/v1/conversations/{id}/messages` and `DELETE /api/v1/conversations/{id}`.
 - `PUT /api/v1/messages/{id}/feedback`.

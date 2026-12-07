@@ -21,6 +21,7 @@ from .case_models import (
     CaseFactCorrectionResponse,
     CaseFactRevisionResponse,
     CaseResponse,
+    CaseTimelineResponse,
     FactConflictGroupResponse,
 )
 from .case_repository import (
@@ -117,6 +118,17 @@ def create_case_router() -> APIRouter:
     ) -> CaseDetailResponse:
         try:
             return case_repo.get_case_detail(case_id, owner_id=owner_id)
+        except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
+            raise _map_case_error(exc) from exc
+
+    @router.get("/{case_id}/timeline", response_model=CaseTimelineResponse)
+    def get_case_timeline(
+        case_id: str,
+        case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
+    ) -> CaseTimelineResponse:
+        try:
+            return case_repo.get_case_timeline(case_id, owner_id=owner_id)
         except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
             raise _map_case_error(exc) from exc
 

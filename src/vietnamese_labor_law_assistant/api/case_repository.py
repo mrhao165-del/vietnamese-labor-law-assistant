@@ -33,6 +33,13 @@ from vietnamese_labor_law_assistant.decision_support.models import (
     NormalizedValue,
     SourceSpan,
 )
+from vietnamese_labor_law_assistant.decision_support.timeline import (
+    CaseEvent,
+    CaseEventType,
+    DatePrecision,
+    build_timeline_from_events,
+    build_timeline_from_revisions,
+)
 
 from .case_models import (
     AttachmentCleanupHook,
@@ -44,7 +51,9 @@ from .case_models import (
     CaseFactRevisionResponse,
     CaseIssueSnapshotResponse,
     CaseResponse,
+    CaseTimelineResponse,
     FactConflictGroupResponse,
+    TemporalConflictResponse,
 )
 from .db_schema import (
     DatabaseMigrationError,
@@ -868,6 +877,246 @@ class CaseRepository:
             raise
         except (OSError, sqlite3.Error, SQLAlchemyError, IntegrityError) as exc:
             raise CaseRepositoryError("failed to record case event") from exc
+        finally:
+            engine.dispose()
+
+    def list_events(self, case_id: str, *, owner_id: str | None = None) -> list[CaseEventRecord]:
+        engine = self._run_with_engine()
+        try:
+            with engine.connect() as conn:
+                self._load_authorized_case_row(conn, case_id, owner_id)
+                rows = (
+                    conn.execute(
+                        select(case_events_table)
+                        .where(case_events_table.c.case_id == case_id)
+                        .order_by(case_events_table.c.created_at.asc(), text("rowid ASC"))
+                    )
+                    .mappings()
+                    .all()
+                )
+                return [_row_to_event(row) for row in rows]
+        except (CaseNotFoundError, CaseOwnershipError):
+            raise
+        except (OSError, sqlite3.Error, SQLAlchemyError) as exc:
+            raise CaseRepositoryError("failed to list case events") from exc
+        finally:
+            engine.dispose()
+
+    def sync_case_events(
+        self,
+        case_id: str,
+        events: Sequence[CaseEvent],
+        *,
+        owner_id: str | None = None,
+    ) -> list[CaseEventRecord]:
+        """Append new timeline events idempotently without overwriting prior records."""
+        engine = self._run_with_engine()
+        now = _now()
+        try:
+            with engine.begin() as conn:
+                self._load_authorized_case_row(conn, case_id, owner_id)
+                existing_rows = (
+                    conn.execute(
+                        select(case_events_table)
+                        .where(case_events_table.c.case_id == case_id)
+                        .order_by(case_events_table.c.created_at.asc(), text("rowid ASC"))
+                    )
+                    .mappings()
+                    .all()
+                )
+                existing_records = [_row_to_event(row) for row in existing_rows]
+                seen_signatures = {
+                    (
+                        rec.event_type,
+                        rec.date_value,
+                        rec.date_precision,
+                        rec.source_ref,
+                    )
+                    for rec in existing_records
+                }
+                to_insert: list[dict[str, Any]] = []
+                for ev in events:
+                    sig = (
+                        ev.event_type.value,
+                        ev.date_value,
+                        ev.date_precision.value,
+                        ev.source_ref,
+                    )
+                    if sig in seen_signatures:
+                        continue
+                    seen_signatures.add(sig)
+                    to_insert.append(
+                        {
+                            "id": str(uuid.uuid4()),
+                            "case_id": case_id,
+                            "event_type": ev.event_type.value,
+                            "date_value": ev.date_value,
+                            "date_precision": ev.date_precision.value,
+                            "source_ref": ev.source_ref,
+                            "assertion_mode": ev.assertion_mode.value,
+                            "verification_status": ev.verification_status.value,
+                            "conflict_group_id": ev.conflict_group_id,
+                            "created_at": now,
+                        }
+                    )
+                if to_insert:
+                    conn.execute(insert(case_events_table), to_insert)
+                    conn.execute(
+                        update(cases_table)
+                        .where(cases_table.c.id == case_id)
+                        .values(updated_at=now)
+                    )
+                    for row_dict in to_insert:
+                        existing_records.append(
+                            CaseEventRecord(
+                                id=str(row_dict["id"]),
+                                case_id=case_id,
+                                event_type=str(row_dict["event_type"]),
+                                date_value=str(row_dict["date_value"]),
+                                date_precision=row_dict["date_precision"],
+                                source_ref=str(row_dict["source_ref"]),
+                                assertion_mode=AssertionMode(str(row_dict["assertion_mode"])),
+                                verification_status=FactRevisionVerificationStatus(
+                                    str(row_dict["verification_status"])
+                                ),
+                                conflict_group_id=row_dict["conflict_group_id"],
+                                created_at=now,
+                            )
+                        )
+                return existing_records
+        except (CaseNotFoundError, CaseOwnershipError, CaseValidationError):
+            raise
+        except (OSError, sqlite3.Error, SQLAlchemyError, IntegrityError) as exc:
+            raise CaseRepositoryError("failed to sync case events") from exc
+        finally:
+            engine.dispose()
+
+    def get_case_timeline(
+        self, case_id: str, *, owner_id: str | None = None
+    ) -> CaseTimelineResponse:
+        """Reconstruct a conflict-preserving timeline from stored events and active revisions."""
+        engine = self._run_with_engine()
+        try:
+            with engine.connect() as conn:
+                self._load_authorized_case_row(conn, case_id, owner_id)
+                event_rows = (
+                    conn.execute(
+                        select(case_events_table)
+                        .where(case_events_table.c.case_id == case_id)
+                        .order_by(case_events_table.c.created_at.asc(), text("rowid ASC"))
+                    )
+                    .mappings()
+                    .all()
+                )
+                revisions = self._load_revisions(conn, case_id)
+
+            stored_records = [_row_to_event(item) for item in event_rows]
+            domain_events: list[CaseEvent] = []
+            record_by_sig: dict[tuple[str, str, str, str], CaseEventRecord] = {}
+            for idx, rec in enumerate(stored_records, start=1):
+                sig = (rec.event_type, rec.date_value, rec.date_precision, rec.source_ref)
+                record_by_sig[sig] = rec
+                src_type = (
+                    FactRevisionSourceType.USER_DOCUMENT
+                    if rec.source_ref.startswith("user_document:")
+                    else FactRevisionSourceType.USER_MESSAGE
+                )
+                domain_events.append(
+                    CaseEvent(
+                        event_id=f"EVT-DB-{idx:03d}",
+                        event_type=CaseEventType(rec.event_type),
+                        date_value=rec.date_value,
+                        date_precision=DatePrecision(rec.date_precision),
+                        source_type=src_type,
+                        source_ref=rec.source_ref,
+                        source_span=SourceSpan(
+                            start_offset=0,
+                            end_offset=len(rec.date_value),
+                            text=rec.date_value,
+                        ),
+                        assertion_mode=rec.assertion_mode,
+                        verification_status=(
+                            FactRevisionVerificationStatus.DISPUTED
+                            if rec.conflict_group_id is not None
+                            else rec.verification_status
+                        ),
+                        conflict_group_id=rec.conflict_group_id,
+                    )
+                )
+
+            rev_timeline = build_timeline_from_revisions(revisions)
+            next_idx = len(domain_events) + 1
+            for rev_ev in rev_timeline.events:
+                sig = (
+                    rev_ev.event_type.value,
+                    rev_ev.date_value,
+                    rev_ev.date_precision.value,
+                    rev_ev.source_ref,
+                )
+                if sig not in record_by_sig:
+                    domain_events.append(
+                        rev_ev.model_copy(update={"event_id": f"EVT-REV-{next_idx:03d}"})
+                    )
+                    next_idx += 1
+
+            merged_timeline = build_timeline_from_events(domain_events)
+            fallback_now = _now()
+            out_records: list[CaseEventRecord] = []
+            domain_id_to_out_id: dict[str, str] = {}
+            for ev in merged_timeline.events:
+                sig = (
+                    ev.event_type.value,
+                    ev.date_value,
+                    ev.date_precision.value,
+                    ev.source_ref,
+                )
+                matched_rec = record_by_sig.get(sig)
+                out_id = matched_rec.id if matched_rec is not None else ev.event_id
+                domain_id_to_out_id[ev.event_id] = out_id
+                out_records.append(
+                    CaseEventRecord(
+                        id=out_id,
+                        case_id=case_id,
+                        event_type=ev.event_type.value,
+                        date_value=ev.date_value,
+                        date_precision=ev.date_precision.value,
+                        source_ref=ev.source_ref,
+                        assertion_mode=ev.assertion_mode,
+                        verification_status=ev.verification_status,
+                        conflict_group_id=ev.conflict_group_id,
+                        created_at=matched_rec.created_at
+                        if matched_rec is not None
+                        else fallback_now,
+                    )
+                )
+
+            return CaseTimelineResponse(
+                case_id=case_id,
+                events=out_records,
+                conflicts=[
+                    TemporalConflictResponse(
+                        conflict_group_id=c.conflict_group_id,
+                        conflict_kind=c.conflict_kind.value,
+                        event_ids=[domain_id_to_out_id.get(eid, eid) for eid in c.event_ids],
+                        event_types=[et.value for et in c.event_types],
+                        reason_vi=c.reason_vi,
+                        affected_fact_keys=list(c.affected_fact_keys),
+                        blocks_calculator=c.blocks_calculator,
+                    )
+                    for c in merged_timeline.conflicts
+                ],
+                calculator_ready_dates={
+                    et.value: d.isoformat()
+                    for et, d in merged_timeline.calculator_ready_dates.items()
+                },
+                blocked_event_types=[
+                    g.event_type.value for g in merged_timeline.blocked_event_gates
+                ],
+            )
+        except (CaseNotFoundError, CaseOwnershipError):
+            raise
+        except (OSError, sqlite3.Error, SQLAlchemyError, ValueError) as exc:
+            raise CaseRepositoryError("failed to inspect case timeline") from exc
         finally:
             engine.dispose()
 

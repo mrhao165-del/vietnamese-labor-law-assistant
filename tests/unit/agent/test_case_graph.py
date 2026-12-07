@@ -939,3 +939,59 @@ async def test_case_graph_multiturn_prior_facts_and_source_texts_by_ref() -> Non
     assert res.guardrail_v2_result.status is VerificationStatus.SUPPORTED
     assert len(res.turn_facts) == 1 and res.turn_facts[0].fact_key == "CONTRACT_START_DATE"
     assert {f.fact_key for f in res.facts} == {"CONTRACT_TYPE", "CONTRACT_START_DATE"}
+    assert res.timeline is not None
+    assert len(res.timeline.events) == 1
+    assert res.timeline.events[0].date_value == "2024-03-01"
+
+
+@pytest.mark.asyncio
+async def test_case_graph_timeline_detects_temporal_conflict_and_blocks_calculator() -> None:
+    from vietnamese_labor_law_assistant.decision_support.timeline import (
+        CaseEventType,
+        TemporalConflictKind,
+    )
+
+    text = "Hợp đồng xác định thời hạn bắt đầu từ 2026-06-01 đến 2025-05-01."
+
+    async def _extract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        return CaseIntakeResult(
+            facts=[
+                _grounded_fact(
+                    case_input.source_text,
+                    "xác định thời hạn",
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="ENUM",
+                    normalized_value="FIXED_TERM",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "2026-06-01",
+                    fact_id="CF-2",
+                    fact_key="CONTRACT_START_DATE",
+                    fact_type="DATE",
+                    normalized_value="2026-06-01",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "2025-05-01",
+                    fact_id="CF-3",
+                    fact_key="CONTRACT_END_DATE",
+                    fact_type="DATE",
+                    normalized_value="2025-05-01",
+                    source_ref=case_input.source_ref,
+                ),
+            ],
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+        )
+
+    graph = CaseGraph(extractor=_ScriptedExtractor(_extract))
+    res = await graph.run(text)
+    assert res.status is CaseAnalysisStatus.CLARIFICATION_REQUIRED
+    assert res.timeline is not None
+    assert len(res.timeline.conflicts) == 1
+    assert res.timeline.conflicts[0].conflict_kind is TemporalConflictKind.CONTRACT_END_BEFORE_START
+    assert CaseEventType.CONTRACT_START not in res.timeline.calculator_ready_dates
+    assert CaseEventType.CONTRACT_END not in res.timeline.calculator_ready_dates

@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const esbuild = require(path.join(frontendDir, 'node_modules', 'esbuild'));
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlla-frontend-test-'));
-const entries = ['v1_1_ui_and_client.test.tsx', 'v1_2_ui.test.tsx'];
+const entries = ['v1_1_ui_and_client.test.tsx', 'v1_2_ui.test.tsx', 'v1_3_timeline_ui.test.tsx'];
 
 try {
   const outfiles = [];

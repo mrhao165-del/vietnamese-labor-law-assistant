@@ -37,6 +37,13 @@ from vietnamese_labor_law_assistant.decision_support.policies import (
     EvidenceToolName,
     ToolScalar,
 )
+from vietnamese_labor_law_assistant.decision_support.timeline import (
+    CaseEventType,
+    TemporalConflictKind,
+    TimelineGateReason,
+    build_timeline_from_facts,
+    resolve_calculator_date_for_event,
+)
 
 NOTICE_CONTRACT_TYPES: frozenset[str] = frozenset(
     {
@@ -370,35 +377,53 @@ def _build_contract_duration_candidate(
             detail="Missing CONTRACT_TYPE",
         )
 
-    if start_fact is None or not _is_iso_date(start_fact.normalized_value):
+    if start_fact is None:
         return None, SkippedPlanEntry(
             issue_code=IssueCode.CONTRACT_TERM,
             target=EvidenceToolName.CALCULATE_CONTRACT_DURATION.value,
-            reason_code="NON_EXACT_DATE" if start_fact is not None else "MISSING_START_DATE",
+            reason_code="MISSING_START_DATE",
+            detail="CONTRACT_START_DATE must be exact YYYY-MM-DD",
+        )
+
+    all_facts = [fact for items in facts_by_key.values() for fact in items]
+    timeline = build_timeline_from_facts(all_facts)
+    start_only_timeline = build_timeline_from_facts(facts_by_key.get("CONTRACT_START_DATE", ()))
+    start_single_gate = resolve_calculator_date_for_event(
+        start_only_timeline, CaseEventType.CONTRACT_START
+    )
+    if start_single_gate.allowed_date is None:
+        return None, SkippedPlanEntry(
+            issue_code=IssueCode.CONTRACT_TERM,
+            target=EvidenceToolName.CALCULATE_CONTRACT_DURATION.value,
+            reason_code="NON_EXACT_DATE",
             detail="CONTRACT_START_DATE must be exact YYYY-MM-DD",
         )
     deps.append(start_fact.fact_id)
 
+    end_only_timeline = build_timeline_from_facts(facts_by_key.get("CONTRACT_END_DATE", ()))
+    end_single_gate = resolve_calculator_date_for_event(
+        end_only_timeline, CaseEventType.CONTRACT_END
+    )
     end_date_arg: str | None = None
     if mapped_type == "FIXED_TERM":
-        if end_fact is None or not _is_iso_date(end_fact.normalized_value):
+        if end_fact is None or end_single_gate.allowed_date is None:
             return None, SkippedPlanEntry(
                 issue_code=IssueCode.CONTRACT_TERM,
                 target=EvidenceToolName.CALCULATE_CONTRACT_DURATION.value,
                 reason_code="MISSING_OR_NON_EXACT_END_DATE",
                 detail="FIXED_TERM duration calculator requires exact YYYY-MM-DD CONTRACT_END_DATE",
             )
-        end_date_arg = str(end_fact.normalized_value)
+        end_date_arg = end_single_gate.allowed_date.isoformat()
         deps.append(end_fact.fact_id)
     elif end_fact is not None:
-        if not _is_iso_date(end_fact.normalized_value):
+        if end_single_gate.allowed_date is None:
             return None, SkippedPlanEntry(
                 issue_code=IssueCode.CONTRACT_TERM,
                 target=EvidenceToolName.CALCULATE_CONTRACT_DURATION.value,
                 reason_code="NON_EXACT_DATE",
                 detail="CONTRACT_END_DATE must be exact YYYY-MM-DD",
             )
-        end_date_arg = str(end_fact.normalized_value)
+        end_date_arg = end_single_gate.allowed_date.isoformat()
         deps.append(end_fact.fact_id)
     else:
         return None, SkippedPlanEntry(
@@ -408,14 +433,44 @@ def _build_contract_duration_candidate(
             detail="calculate_contract_duration requires end_date; skipped for INDEFINITE contract",
         )
 
-    start_iso = str(start_fact.normalized_value)
-    if date.fromisoformat(end_date_arg) < date.fromisoformat(start_iso):
+    for conflict in timeline.conflicts:
+        if conflict.conflict_kind is TemporalConflictKind.CONTRACT_END_BEFORE_START:
+            return None, SkippedPlanEntry(
+                issue_code=IssueCode.CONTRACT_TERM,
+                target=EvidenceToolName.CALCULATE_CONTRACT_DURATION.value,
+                reason_code="INVALID_DATE_RANGE",
+                detail="CONTRACT_END_DATE precedes CONTRACT_START_DATE",
+            )
+        if conflict.blocks_calculator and (
+            CaseEventType.CONTRACT_START in conflict.event_types
+            or CaseEventType.CONTRACT_END in conflict.event_types
+        ):
+            return None, SkippedPlanEntry(
+                issue_code=IssueCode.CONTRACT_TERM,
+                target=EvidenceToolName.CALCULATE_CONTRACT_DURATION.value,
+                reason_code="CONFLICTING_FACTS",
+                detail=f"Blocked on temporal conflict {conflict.conflict_group_id}",
+            )
+
+    start_gate = resolve_calculator_date_for_event(timeline, CaseEventType.CONTRACT_START)
+    end_gate = resolve_calculator_date_for_event(timeline, CaseEventType.CONTRACT_END)
+    if (
+        start_gate.reason is not TimelineGateReason.OK
+        or end_gate.reason is not TimelineGateReason.OK
+        or start_gate.allowed_date is None
+        or end_gate.allowed_date is None
+    ):
         return None, SkippedPlanEntry(
             issue_code=IssueCode.CONTRACT_TERM,
             target=EvidenceToolName.CALCULATE_CONTRACT_DURATION.value,
-            reason_code="INVALID_DATE_RANGE",
-            detail="CONTRACT_END_DATE precedes CONTRACT_START_DATE",
+            reason_code=start_gate.blocked_reason_code
+            or end_gate.blocked_reason_code
+            or "NON_EXACT_DATE",
+            detail="Timeline calculator date gate blocked non-exact or disputed date",
         )
+
+    start_iso = start_gate.allowed_date.isoformat()
+    end_date_arg = end_gate.allowed_date.isoformat()
 
     arguments: dict[str, ToolScalar] = {
         "contract_type": mapped_type,

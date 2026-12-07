@@ -11,6 +11,7 @@ import {
 } from '../api/modeLabels';
 import type { CaseSummary, Citation, RequestMode } from '../api/types';
 import { verificationLabel } from '../api/verification';
+import { LegalTimelineSection } from './LegalTimelineSection';
 
 const DEFAULT_FIXED_DISCLAIMER_VI =
   'Lưu ý: Nội dung trên chỉ hỗ trợ tra cứu và phân tích có điều kiện dựa trên tình tiết bạn tự trình bày (chưa được xác minh), không phải tư vấn pháp lý chính thức hay phán quyết có hiệu lực pháp luật.';
@@ -32,6 +33,8 @@ export function CaseAnalysisSections({
   const decisionOptions = caseSummary.decision_options ?? [];
   const guardrailClaims = caseSummary.guardrail_claims ?? [];
   const guardrailSummary = caseSummary.guardrail_summary ?? null;
+  const timelineEvents = caseSummary.timeline_events ?? [];
+  const temporalConflicts = caseSummary.temporal_conflicts ?? [];
   const telemetry = caseSummary.telemetry ?? null;
   const disclaimerText = caseSummary.disclaimer_vi ?? DEFAULT_FIXED_DISCLAIMER_VI;
 
@@ -73,6 +76,11 @@ export function CaseAnalysisSections({
           <p className="text-on-surface-variant">Chưa ghi nhận sự kiện cụ thể nào.</p>
         )}
       </section>
+
+      <LegalTimelineSection
+        timelineEvents={timelineEvents}
+        temporalConflicts={temporalConflicts}
+      />
 
       <section>
         <h3 className="font-semibold mb-1.5">Thông tin còn thiếu</h3>

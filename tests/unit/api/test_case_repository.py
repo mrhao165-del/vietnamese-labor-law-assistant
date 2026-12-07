@@ -36,6 +36,12 @@ from vietnamese_labor_law_assistant.decision_support.models import (
     NormalizedValue,
     SourceSpan,
 )
+from vietnamese_labor_law_assistant.decision_support.timeline import (
+    CaseEvent,
+    CaseEventType,
+    DatePrecision,
+    TemporalConflictKind,
+)
 
 
 def _fact(
@@ -489,3 +495,80 @@ def test_case_repository_wraps_sqlite_errors_on_uninitialized_db(tmp_path: Path)
         repo.delete_case("c1")
     with pytest.raises(CaseRepositoryError):
         repo.count_orphans()
+    with pytest.raises(CaseRepositoryError):
+        repo.list_events("c1")
+    with pytest.raises(CaseRepositoryError):
+        repo.sync_case_events("c1", [])
+    with pytest.raises(CaseRepositoryError):
+        repo.get_case_timeline("c1")
+
+
+def test_case_repository_sync_case_events_and_timeline_reconciliation(tmp_path: Path) -> None:
+    db_path = tmp_path / "timeline.sqlite3"
+    repo = CaseRepository(db_path, deployment_profile="public")
+    repo.initialize()
+    case = repo.create_case("Kiểm tra timeline", owner_id="owner-a")
+
+    ev_start = CaseEvent(
+        event_id="EVT-001",
+        event_type=CaseEventType.CONTRACT_START,
+        date_value="2025-01-01",
+        date_precision=DatePrecision.EXACT,
+        source_type=FactRevisionSourceType.USER_MESSAGE,
+        source_ref="user_message:t1",
+        source_span=SourceSpan(start_offset=0, end_offset=10, text="2025-01-01"),
+        assertion_mode=AssertionMode.EXPLICIT,
+    )
+    ev_end_ambig = CaseEvent(
+        event_id="EVT-002",
+        event_type=CaseEventType.CONTRACT_END,
+        date_value="cuối tháng sau",
+        date_precision=DatePrecision.RELATIVE,
+        source_type=FactRevisionSourceType.USER_MESSAGE,
+        source_ref="user_message:t1",
+        source_span=SourceSpan(start_offset=0, end_offset=14, text="cuối tháng sau"),
+        assertion_mode=AssertionMode.EXPLICIT,
+    )
+
+    first_sync = repo.sync_case_events(case.id, [ev_start, ev_end_ambig], owner_id="owner-a")
+    assert len(first_sync) == 2
+    # Idempotent second sync does not duplicate existing rows.
+    second_sync = repo.sync_case_events(case.id, [ev_start], owner_id="owner-a")
+    assert len(second_sync) == 2
+    assert len(repo.list_events(case.id, owner_id="owner-a")) == 2
+
+    # Turn 2 appends a conflicting start date via fact revisions without deleting prior events.
+    repo.append_fact_revisions(
+        case.id,
+        [
+            _fact(
+                fact_id="CF-START-2",
+                fact_key="CONTRACT_START_DATE",
+                fact_type="DATE",
+                raw_value="2025-02-01",
+                normalized_value="2025-02-01",
+                source_type=FactRevisionSourceType.USER_DOCUMENT,
+                source_ref="user_document:contract-1",
+            )
+        ],
+        owner_id="owner-a",
+    )
+
+    timeline = repo.get_case_timeline(case.id, owner_id="owner-a")
+    assert len(timeline.events) == 3
+    returned_ids = {ev.id for ev in timeline.events}
+    assert timeline.calculator_ready_dates == {}
+    assert "CONTRACT_START" in timeline.blocked_event_types
+    assert "CONTRACT_END" in timeline.blocked_event_types
+    assert len(timeline.conflicts) == 1
+    assert (
+        timeline.conflicts[0].conflict_kind == TemporalConflictKind.SAME_EVENT_DATE_CONFLICT.value
+    )
+    assert set(timeline.conflicts[0].event_ids).issubset(returned_ids)
+
+    with pytest.raises(CaseOwnershipError):
+        repo.list_events(case.id, owner_id="owner-b")
+    with pytest.raises(CaseOwnershipError):
+        repo.sync_case_events(case.id, [], owner_id="owner-b")
+    with pytest.raises(CaseOwnershipError):
+        repo.get_case_timeline(case.id, owner_id="owner-b")

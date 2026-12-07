@@ -244,6 +244,28 @@ class CaseDetailResponse(_StrictCaseApiModel):
     events: list[CaseEventRecord]
 
 
+class TemporalConflictResponse(_StrictCaseApiModel):
+    """Explicit temporal conflict returned by persistent timeline inspection."""
+
+    conflict_group_id: str
+    conflict_kind: str
+    event_ids: list[str]
+    event_types: list[str]
+    reason_vi: str
+    affected_fact_keys: list[str] = Field(default_factory=list)
+    blocks_calculator: bool = True
+
+
+class CaseTimelineResponse(_StrictCaseApiModel):
+    """Persistent Legal Timeline with precision grades, calculator gates, and conflicts."""
+
+    case_id: str
+    events: list[CaseEventRecord]
+    conflicts: list[TemporalConflictResponse]
+    calculator_ready_dates: dict[str, str] = Field(default_factory=dict)
+    blocked_event_types: list[str] = Field(default_factory=list)
+
+
 class AttachmentCleanupHook(Protocol):
     """Post-commit storage hook deleting physical attachment files when a case is deleted."""
 

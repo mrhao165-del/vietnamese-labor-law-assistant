@@ -7,6 +7,7 @@ from typing import Any
 
 from vietnamese_labor_law_assistant.agent.case_graph import CaseAnalysisResult
 from vietnamese_labor_law_assistant.agent.models import AgentResult
+from vietnamese_labor_law_assistant.decision_support.timeline import extract_calculator_date
 from vietnamese_labor_law_assistant.guardrails.decision_support import DEFAULT_CASE_DISCLAIMER_VI
 from vietnamese_labor_law_assistant.guardrails.source_registry import CanonicalSourceRegistry
 
@@ -23,6 +24,8 @@ from .chat_models import (
     MissingFactSummaryResponse,
     PlannedEvidenceSummaryResponse,
     RefinedIssueSummaryResponse,
+    TemporalConflictSummaryResponse,
+    TimelineEventSummaryResponse,
     ToolTraceResponse,
     VerificationResponse,
 )
@@ -409,6 +412,42 @@ def case_summary_for(case_result: CaseAnalysisResult | None) -> CaseSummaryRespo
             failed_closed=gv2.failed_closed,
         )
 
+    timeline_events = (
+        [
+            TimelineEventSummaryResponse(
+                event_id=ev.event_id,
+                event_type=ev.event_type.value,
+                date_value=ev.date_value[:200],
+                date_precision=ev.date_precision.value,
+                raw_expression=ev.raw_expression[:200] if ev.raw_expression else None,
+                assertion_mode=ev.assertion_mode.value,
+                verification_status=ev.verification_status.value,
+                source_type=ev.source_type.value,
+                source_ref=ev.source_ref[:140],
+                conflict_group_id=ev.conflict_group_id,
+                calculator_eligible=extract_calculator_date(ev) is not None,
+            )
+            for ev in case_result.timeline.events
+        ]
+        if case_result.timeline is not None
+        else []
+    )
+    temporal_conflicts = (
+        [
+            TemporalConflictSummaryResponse(
+                conflict_group_id=c.conflict_group_id,
+                conflict_kind=c.conflict_kind.value,
+                event_ids=list(c.event_ids),
+                event_types=[et.value for et in c.event_types],
+                reason_vi=c.reason_vi[:400],
+                blocks_calculator=c.blocks_calculator,
+            )
+            for c in case_result.timeline.conflicts
+        ]
+        if case_result.timeline is not None
+        else []
+    )
+
     telemetry_summary = (
         CaseTelemetrySummaryResponse(
             tool_count=case_result.telemetry.tool_count,
@@ -443,6 +482,8 @@ def case_summary_for(case_result: CaseAnalysisResult | None) -> CaseSummaryRespo
         decision_options=decision_options,
         guardrail_claims=guardrail_claims,
         guardrail_summary=guardrail_summary,
+        timeline_events=timeline_events,
+        temporal_conflicts=temporal_conflicts,
         telemetry=telemetry_summary,
         disclaimer_vi=disclaimer_vi,
     )

@@ -7,6 +7,7 @@ export type Route =
 export type RequestMode = 'DIRECT_QA' | 'CASE_ANALYSIS' | 'OUT_OF_SCOPE';
 export type RefinedIssueStatus = 'ACTIVE' | 'POSSIBLE' | 'RESOLVED_OUT' | 'UNSUPPORTED_SCOPE';
 export type FactCriticality = 'CRITICAL' | 'IMPORTANT' | 'OPTIONAL';
+export type DatePrecision = 'EXACT' | 'MONTH' | 'YEAR' | 'RELATIVE' | 'UNKNOWN';
 export type VerificationStatus =
   | 'SUPPORTED'
   | 'PARTIALLY_SUPPORTED'
@@ -169,6 +170,29 @@ export interface CaseTelemetrySummary {
   context_chars_used: number;
 }
 
+export interface TimelineEventSummary {
+  event_id: string;
+  event_type: string;
+  date_value: string;
+  date_precision: DatePrecision | string;
+  raw_expression?: string | null;
+  assertion_mode: string;
+  verification_status: string;
+  source_type: string;
+  source_ref: string;
+  conflict_group_id?: string | null;
+  calculator_eligible: boolean;
+}
+
+export interface TemporalConflictSummary {
+  conflict_group_id: string;
+  conflict_kind: string;
+  event_ids: string[];
+  event_types: string[];
+  reason_vi: string;
+  blocks_calculator: boolean;
+}
+
 export interface CaseSummary {
   status: string;
   reason_code: string;
@@ -186,6 +210,8 @@ export interface CaseSummary {
   decision_options?: DecisionOptionSummary[];
   guardrail_claims?: GuardrailClaimSummary[];
   guardrail_summary?: GuardrailV2Summary | null;
+  timeline_events?: TimelineEventSummary[];
+  temporal_conflicts?: TemporalConflictSummary[];
   telemetry?: CaseTelemetrySummary | null;
   disclaimer_vi?: string | null;
 }
@@ -195,6 +221,7 @@ export interface MessageMetadata {
   planned_tools?: string[];
   route?: Route | null;
   request_mode?: RequestMode | null;
+  case_id?: string | null;
   case_summary?: CaseSummary | null;
   final_status?: string;
   citations?: Citation[];
@@ -218,6 +245,7 @@ export interface Message {
 export interface ChatResponse {
   request_id: string;
   conversation_id: string;
+  case_id?: string | null;
   user_message_id: string;
   assistant_message_id: string;
   answer: string;

@@ -133,10 +133,15 @@ def test_case_routes_crud_facts_correction_link_and_delete(tmp_path: Path) -> No
         assert detail.status_code == 200
         assert detail.json()["case"]["conversation_ids"] == [conv["id"]]
 
+        timeline_resp = client.get(f"/api/v1/cases/{case_id}/timeline")
+        assert timeline_resp.status_code == 200
+        assert timeline_resp.json()["case_id"] == case_id
+
         assert client.delete(f"/api/v1/cases/{case_id}").status_code == 204
         assert client.delete(f"/api/v1/cases/{case_id}").status_code == 404
         assert client.get(f"/api/v1/cases/{case_id}").status_code == 404
         assert client.get(f"/api/v1/cases/{case_id}/facts").status_code == 404
+        assert client.get(f"/api/v1/cases/{case_id}/timeline").status_code == 404
 
 
 def test_case_routes_enforce_public_profile_ownership(tmp_path: Path) -> None:
@@ -156,7 +161,15 @@ def test_case_routes_enforce_public_profile_ownership(tmp_path: Path) -> None:
 
         cross = client.get(f"/api/v1/cases/{case_id}", headers={"X-Owner-ID": "user-b"})
         assert cross.status_code == 403
+        cross_tl = client.get(f"/api/v1/cases/{case_id}/timeline", headers={"X-Owner-ID": "user-b"})
+        assert cross_tl.status_code == 403
         assert (
             client.get(f"/api/v1/cases/{case_id}", headers={"X-Owner-ID": "user-a"}).status_code
+            == 200
+        )
+        assert (
+            client.get(
+                f"/api/v1/cases/{case_id}/timeline", headers={"X-Owner-ID": "user-a"}
+            ).status_code
             == 200
         )

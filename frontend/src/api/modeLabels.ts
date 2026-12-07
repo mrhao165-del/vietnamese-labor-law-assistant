@@ -177,3 +177,85 @@ const ACTION_CATEGORY_LABELS: Record<string, string> = {
 export function actionCategoryLabel(category: string): string {
   return ACTION_CATEGORY_LABELS[category] ?? category;
 }
+
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  CONTRACT_SIGNED: 'Ngày ký hợp đồng',
+  CONTRACT_START: 'Ngày bắt đầu hợp đồng',
+  CONTRACT_END: 'Ngày kết thúc hợp đồng',
+  WAGE_DUE: 'Hạn / kỳ trả lương',
+  NOTICE_GIVEN: 'Ngày gửi thông báo báo trước',
+  TERMINATION_EFFECTIVE: 'Ngày chấm dứt / nghỉ việc dự kiến',
+};
+
+export function eventTypeLabel(eventType: string): string {
+  return EVENT_TYPE_LABELS[eventType] ?? eventType;
+}
+
+const DATE_PRECISION_INFO: Record<string, { label: string; toneClass: string }> = {
+  EXACT: {
+    label: 'Chính xác (EXACT)',
+    toneClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  MONTH: {
+    label: 'Theo tháng (MONTH)',
+    toneClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  YEAR: {
+    label: 'Theo năm (YEAR)',
+    toneClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  RELATIVE: {
+    label: 'Tương đối / ước lượng (RELATIVE)',
+    toneClass: 'bg-orange-50 text-orange-800 border-orange-200',
+  },
+  UNKNOWN: {
+    label: 'Chưa xác định (UNKNOWN)',
+    toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+};
+
+export function datePrecisionInfo(precision: string): { label: string; toneClass: string } {
+  return (
+    DATE_PRECISION_INFO[precision] ?? {
+      label: precision,
+      toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    }
+  );
+}
+
+const TEMPORAL_CONFLICT_KIND_LABELS: Record<string, string> = {
+  SAME_EVENT_DATE_CONFLICT: 'Mâu thuẫn cùng mốc sự kiện',
+  CONTRACT_END_BEFORE_START: 'Ngày kết thúc sớm hơn ngày bắt đầu',
+  CONTRACT_END_BEFORE_SIGNED: 'Ngày kết thúc sớm hơn ngày ký hợp đồng',
+  TERMINATION_BEFORE_SIGNED: 'Ngày nghỉ việc sớm hơn ngày ký hợp đồng',
+  TERMINATION_BEFORE_START: 'Ngày nghỉ việc sớm hơn ngày bắt đầu',
+  TERMINATION_BEFORE_NOTICE: 'Ngày nghỉ việc sớm hơn ngày báo trước',
+};
+
+export function temporalConflictKindLabel(kind: string): string {
+  return TEMPORAL_CONFLICT_KIND_LABELS[kind] ?? kind;
+}
+
+const EVENT_VERIFICATION_INFO: Record<string, { label: string; toneClass: string }> = {
+  UNVERIFIED: {
+    label: 'Chưa xác minh (UNVERIFIED)',
+    toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+  CORROBORATED: {
+    label: 'Khớp đa nguồn (CORROBORATED)',
+    toneClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  DISPUTED: {
+    label: 'Đang xung đột (DISPUTED)',
+    toneClass: 'bg-rose-50 text-rose-800 border-rose-200',
+  },
+};
+
+export function eventVerificationInfo(status: string): { label: string; toneClass: string } {
+  return (
+    EVENT_VERIFICATION_INFO[status] ?? {
+      label: status,
+      toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    }
+  );
+}

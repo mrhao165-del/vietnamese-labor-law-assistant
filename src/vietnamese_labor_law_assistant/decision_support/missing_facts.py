@@ -26,6 +26,13 @@ from vietnamese_labor_law_assistant.decision_support.models import (
     CaseIntakeResult,
     NormalizedValue,
 )
+from vietnamese_labor_law_assistant.decision_support.timeline import (
+    EVENT_TYPE_TO_PRIMARY_FACT_KEY,
+    CaseEventType,
+    CaseTimeline,
+    TemporalConflict,
+    build_timeline_from_facts,
+)
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _CRITICALITY_RANK: Mapping[FactCriticality, int] = {
@@ -360,6 +367,59 @@ def _auxiliary_conflicts(
     return conflicts
 
 
+def _timeline_conflict_items_for_issue(
+    issue_code: IssueCode,
+    timeline: CaseTimeline,
+    already_reported_keys: set[str],
+) -> list[MissingFactItem]:
+    event_fact_ids = {ev.event_id: ev.source_fact_id for ev in timeline.events if ev.source_fact_id}
+    items: list[MissingFactItem] = []
+
+    def _related_ids(conflict: TemporalConflict) -> tuple[str, ...]:
+        return tuple(
+            dict.fromkeys(
+                event_fact_ids[eid] for eid in conflict.event_ids if eid in event_fact_ids
+            )
+        )
+
+    for conflict in timeline.conflicts:
+        candidate_key: str | None = None
+        if issue_code is IssueCode.CONTRACT_TERM:
+            for et in (
+                CaseEventType.CONTRACT_END,
+                CaseEventType.CONTRACT_START,
+                CaseEventType.CONTRACT_SIGNED,
+            ):
+                if et in conflict.event_types:
+                    candidate_key = EVENT_TYPE_TO_PRIMARY_FACT_KEY[et]
+                    break
+        elif issue_code is IssueCode.EMPLOYEE_UNILATERAL_TERMINATION:
+            for et in (
+                CaseEventType.TERMINATION_EFFECTIVE,
+                CaseEventType.NOTICE_GIVEN,
+                CaseEventType.WAGE_DUE,
+                CaseEventType.CONTRACT_START,
+                CaseEventType.CONTRACT_SIGNED,
+            ):
+                if et in conflict.event_types:
+                    candidate_key = EVENT_TYPE_TO_PRIMARY_FACT_KEY[et]
+                    break
+        if candidate_key is None or candidate_key in already_reported_keys:
+            continue
+        already_reported_keys.add(candidate_key)
+        items.append(
+            MissingFactItem(
+                issue_code=issue_code,
+                fact_key=candidate_key,
+                criticality=FactCriticality.CRITICAL,
+                reason=MissingFactReason.CONFLICTING_VALUES,
+                information_value=92,
+                related_fact_ids=_related_ids(conflict),
+            )
+        )
+    return items
+
+
 def _sort_key(item: MissingFactItem) -> tuple[int, int, str, str]:
     return (
         -_CRITICALITY_RANK[item.criticality],
@@ -385,6 +445,7 @@ def detect_missing_facts(
         )
 
     active_registry = default_issue_registry() if registry is None else registry
+    timeline = build_timeline_from_facts(intake.facts)
 
     grouped_facts: dict[str, list[CaseFact]] = defaultdict(list)
     for fact in intake.facts:
@@ -421,6 +482,9 @@ def detect_missing_facts(
                 reported_keys.add(missing_item.fact_key)
 
         issue_missing.extend(_auxiliary_conflicts(defn, facts_by_key, reported_keys))
+        issue_missing.extend(
+            _timeline_conflict_items_for_issue(defn.issue_code, timeline, reported_keys)
+        )
         sorted_issue_missing = tuple(sorted(issue_missing, key=_sort_key))
         has_critical = any(
             item.criticality == FactCriticality.CRITICAL for item in sorted_issue_missing

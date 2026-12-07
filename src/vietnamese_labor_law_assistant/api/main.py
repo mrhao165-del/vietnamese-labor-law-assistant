@@ -205,6 +205,10 @@ def _persist_case_turn(
         )
         if facts_to_append:
             case_repo.append_fact_revisions(resolved_case.id, facts_to_append, owner_id=owner_id)
+        if case_analysis.timeline is not None and case_analysis.timeline.events:
+            case_repo.sync_case_events(
+                resolved_case.id, case_analysis.timeline.events, owner_id=owner_id
+            )
 
         if case_analysis.status.value == "CLARIFICATION_REQUIRED":
             case_status = CaseStatus.CLARIFYING

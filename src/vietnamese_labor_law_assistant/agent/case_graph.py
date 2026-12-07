@@ -63,6 +63,10 @@ from vietnamese_labor_law_assistant.decision_support.models import (
 from vietnamese_labor_law_assistant.decision_support.options import DecisionOption
 from vietnamese_labor_law_assistant.decision_support.policies import CaseAnalysisPolicy
 from vietnamese_labor_law_assistant.decision_support.protocols import CaseIntakeExtractor
+from vietnamese_labor_law_assistant.decision_support.timeline import (
+    CaseTimeline,
+    build_timeline_from_facts,
+)
 from vietnamese_labor_law_assistant.guardrails.claim_kinds import TypedClaim
 from vietnamese_labor_law_assistant.guardrails.decision_support import GuardrailV2Result
 from vietnamese_labor_law_assistant.guardrails.enums import VerificationStatus
@@ -154,6 +158,7 @@ class CaseAnalysisResult(BaseModel):
     decision_options: tuple[DecisionOption, ...] = ()
     typed_claims: tuple[TypedClaim, ...] = ()
     guardrail_v2_result: GuardrailV2Result | None = None
+    timeline: CaseTimeline | None = None
     telemetry: CaseExecutionTelemetry | None = None
 
     @model_validator(mode="after")
@@ -192,6 +197,7 @@ class CaseAnalysisState(TypedDict, total=False):
     decision_options: list[DecisionOption]
     typed_claims: list[TypedClaim]
     guardrail_v2_result: GuardrailV2Result | None
+    timeline: CaseTimeline | None
     workflow_started: float
     node_timings_ms: dict[str, float]
     llm_call_count: int
@@ -394,11 +400,13 @@ def build_case_graph(
         else:
             merged_intake = validated
 
+        timeline = build_timeline_from_facts(merged_intake.facts)
         if not merged_intake.candidate_issues:
             return {
                 "outcome": "no_supported_issues",
                 "intake_result": merged_intake,
                 "turn_facts": turn_facts,
+                "timeline": timeline,
                 "llm_call_count": llm_calls,
                 "node_timings_ms": timings,
             }
@@ -406,6 +414,7 @@ def build_case_graph(
             "outcome": "has_issues",
             "intake_result": merged_intake,
             "turn_facts": turn_facts,
+            "timeline": timeline,
             "llm_call_count": llm_calls,
             "node_timings_ms": timings,
         }
@@ -988,5 +997,6 @@ class CaseGraph:
             decision_options=tuple(completed.get("decision_options", ())),
             typed_claims=tuple(completed.get("typed_claims", ())),
             guardrail_v2_result=completed.get("guardrail_v2_result"),
+            timeline=completed.get("timeline"),
             telemetry=telemetry,
         )

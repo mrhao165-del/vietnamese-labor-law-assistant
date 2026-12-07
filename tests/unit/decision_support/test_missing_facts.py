@@ -327,3 +327,38 @@ def test_smoke_pass_over_all_dev_intake_cases() -> None:
     }
     assert scoped_010_reasons["UNPAID_WAGES_DURATION"] == MissingFactReason.CONFLICTING_VALUES
     assert scoped_010_reasons["FORCE_MAJEURE_WAGE_DELAY"] == MissingFactReason.CONDITIONAL_TRIGGERED
+
+
+def test_detect_missing_facts_propagates_timeline_sequence_conflicts() -> None:
+    inverted = CaseIntakeResult(
+        facts=[
+            _fact("CF-1", "CONTRACT_TYPE", "FIXED_TERM", fact_type="ENUM"),
+            _fact("CF-2", "CONTRACT_START_DATE", "2026-06-01", fact_type="DATE"),
+            _fact("CF-3", "CONTRACT_END_DATE", "2025-05-01", fact_type="DATE"),
+        ],
+        candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+    )
+    report = detect_missing_facts(inverted)
+    assert report.requires_clarification is True
+    assert not report.is_issue_eligible(IssueCode.CONTRACT_TERM)
+    end_item = next(item for item in report.missing_facts if item.fact_key == "CONTRACT_END_DATE")
+    assert end_item.reason is MissingFactReason.CONFLICTING_VALUES
+    assert end_item.criticality is FactCriticality.CRITICAL
+    assert set(end_item.related_fact_ids) == {"CF-2", "CF-3"}
+
+    termination_inverted = CaseIntakeResult(
+        facts=[
+            _fact("CF-10", "CONTRACT_TYPE", "INDEFINITE", fact_type="ENUM"),
+            _fact("CF-11", "NOTICE_GIVEN_DATE", "2026-05-15", fact_type="DATE"),
+            _fact("CF-12", "TERMINATION_EFFECTIVE_DATE", "2026-04-01", fact_type="DATE"),
+        ],
+        candidate_issues=[CandidateIssue(issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION)],
+    )
+    term_report = detect_missing_facts(termination_inverted)
+    assert term_report.requires_clarification is True
+    assert not term_report.is_issue_eligible(IssueCode.EMPLOYEE_UNILATERAL_TERMINATION)
+    term_item = next(
+        item for item in term_report.missing_facts if item.fact_key == "TERMINATION_EFFECTIVE_DATE"
+    )
+    assert term_item.reason is MissingFactReason.CONFLICTING_VALUES
+    assert set(term_item.related_fact_ids) == {"CF-11", "CF-12"}
