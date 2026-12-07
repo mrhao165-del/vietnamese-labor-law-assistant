@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .case_models import ContractComparisonFindingResponse
+
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -203,6 +205,16 @@ class CaseTelemetrySummaryResponse(BaseModel):
     context_chars_used: int = Field(default=0, ge=0)
 
 
+class AttachedDocumentSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: str
+    display_name_sanitized: str
+    extraction_quality: str
+    comparison_allowed: bool = False
+    clause_count: int = Field(default=0, ge=0)
+
+
 class CaseSummaryResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -224,6 +236,8 @@ class CaseSummaryResponse(BaseModel):
     guardrail_summary: GuardrailV2SummaryResponse | None = None
     timeline_events: list[TimelineEventSummaryResponse] = Field(default_factory=list)
     temporal_conflicts: list[TemporalConflictSummaryResponse] = Field(default_factory=list)
+    attached_documents: list[AttachedDocumentSummaryResponse] = Field(default_factory=list)
+    contract_comparisons: list[ContractComparisonFindingResponse] = Field(default_factory=list)
     telemetry: CaseTelemetrySummaryResponse | None = None
     disclaimer_vi: str | None = None
 

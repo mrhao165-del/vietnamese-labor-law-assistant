@@ -259,3 +259,67 @@ export function eventVerificationInfo(status: string): { label: string; toneClas
     }
   );
 }
+
+const EXTRACTION_QUALITY_INFO: Record<string, { label: string; toneClass: string }> = {
+  OK: {
+    label: 'Văn bản rõ ràng (OK)',
+    toneClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  LOW_CONFIDENCE_LAYOUT: {
+    label: 'Bố cục phức tạp (chỉ tham khảo)',
+    toneClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  GARBLED_TEXT: {
+    label: 'Lỗi font / ký tự rác (GARBLED_TEXT)',
+    toneClass: 'bg-rose-50 text-rose-800 border-rose-200',
+  },
+  NEEDS_OCR: {
+    label: 'Bản scan cần text layer (NEEDS_OCR)',
+    toneClass: 'bg-orange-50 text-orange-800 border-orange-200',
+  },
+  UNSUPPORTED: {
+    label: 'Không hỗ trợ trích xuất (UNSUPPORTED)',
+    toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+};
+
+export function extractionQualityInfo(quality: string): { label: string; toneClass: string } {
+  return (
+    EXTRACTION_QUALITY_INFO[quality] ?? {
+      label: quality,
+      toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    }
+  );
+}
+
+const COMPARISON_STATUS_INFO: Record<string, { label: string; toneClass: string }> = {
+  CONFLICT_WITH_LAW: {
+    label: 'Có dấu hiệu khác quy định luật',
+    toneClass: 'bg-rose-50 text-rose-800 border-rose-200',
+  },
+  CONSISTENT_WITH_LAW: {
+    label: 'Phù hợp khung luật định',
+    toneClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  REQUIRES_CLARIFICATION: {
+    label: 'Cần làm rõ thêm thông tin',
+    toneClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  LOW_QUALITY_BLOCKED: {
+    label: 'Đã chặn do chất lượng tài liệu thấp',
+    toneClass: 'bg-orange-50 text-orange-800 border-orange-200',
+  },
+  INSUFFICIENT_CONTRACT_DATA: {
+    label: 'Chưa đủ dữ liệu hợp đồng',
+    toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+};
+
+export function comparisonStatusInfo(status: string): { label: string; toneClass: string } {
+  return (
+    COMPARISON_STATUS_INFO[status] ?? {
+      label: status,
+      toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    }
+  );
+}

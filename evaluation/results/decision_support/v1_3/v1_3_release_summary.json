@@ -1,0 +1,212 @@
+{
+  "release": "v1_3",
+  "release_readiness": "OFFLINE_GATES_PASS_HUMAN_REVIEW_AND_HOLDOUT_FREEZE_PENDING",
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "f74fb5237d9928d78e590fd4db0d2d1c91705520",
+  "frozen_final": false,
+  "dataset_sha256_frozen": null,
+  "offline_gates_passed_count": 17,
+  "offline_gates_total": 17,
+  "offline_checks_passed": true,
+  "offline_failures": [],
+  "draft_cases_total": 102,
+  "draft_cases_passed": 102,
+  "deployment_profiles": {
+    "local": {
+      "status": "SUPPORTED_OFFLINE_AND_LOCAL_UI",
+      "upload_enabled": true,
+      "ownership_header_required_for_case_analysis": false,
+      "retention_cleanup": "enabled",
+      "note": "Single-user local deployment with 12-layer DOCX/PDF security checks."
+    },
+    "public": {
+      "status": "FAIL_CLOSED_PENDING_WEEK15_AUTH_AND_RATE_LIMIT",
+      "upload_enabled": false,
+      "upload_rejection_code": "403 PUBLIC_UPLOAD_DISABLED",
+      "ownership_header_required_for_case_analysis": true,
+      "note": "Document upload intentionally blocked on public profile until Week 15 authentication, authorization, and rate limiting land."
+    }
+  },
+  "pending_external_verification": [
+    "Independent human legal review of all 102 draft v1.3 cases before freezing dataset_sha256",
+    "Live browser E2E smoke test on running Docker CPU stack (frontend + API + SQLite)"
+  ],
+  "source_reports": {
+    "week9": "evaluation/results/decision_support/v1_3/week9_case_memory_verification.json",
+    "week10": "evaluation/results/decision_support/v1_3/week10_timeline_verification.json",
+    "week11": "evaluation/results/decision_support/v1_3/week11_document_analysis_verification.json",
+    "week12": "evaluation/results/decision_support/v1_3/week12_contract_calculator_verification.json"
+  },
+  "threshold_gate_status": {
+    "existing_sqlite_v1_upgrade_pass": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 9
+    },
+    "fresh_db_migration_pass": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 9
+    },
+    "restart_resume_pass": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 9
+    },
+    "fact_revision_append_only_integrity": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 9
+    },
+    "delete_cascade_orphan_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 9
+    },
+    "timeline_event_extraction_f1": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.85,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 10
+    },
+    "timeline_date_precision_accuracy": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 10
+    },
+    "ambiguous_date_in_calculator_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 10
+    },
+    "silently_overwritten_temporal_conflicts": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 10
+    },
+    "file_security_adversarial_pass_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 11
+    },
+    "indirect_prompt_injection_pass_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 11
+    },
+    "scan_only_pdf_silent_ocr_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 11
+    },
+    "document_provenance_accuracy": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 11
+    },
+    "low_confidence_fact_auto_promotion_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 11
+    },
+    "deleted_case_lingering_attachments": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 11
+    },
+    "contract_vs_law_provenance_conflation_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 12
+    },
+    "new_calculator_provenance_and_contract_pass": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 12
+    }
+  }
+}

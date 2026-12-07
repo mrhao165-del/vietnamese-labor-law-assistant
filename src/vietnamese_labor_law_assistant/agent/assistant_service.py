@@ -53,6 +53,7 @@ async def _invoke_case_runner(
     prior_facts: Sequence[CaseFact] = (),
     prior_candidate_issues: Sequence[CandidateIssue] = (),
     source_texts_by_ref: Mapping[str, str] | None = None,
+    documents: Sequence[Any] = (),
 ) -> CaseAnalysisResult:
     signature = inspect.signature(runner.run)
     has_varkw = any(
@@ -69,6 +70,8 @@ async def _invoke_case_runner(
         kwargs["prior_candidate_issues"] = prior_candidate_issues
     if source_texts_by_ref and (has_varkw or "source_texts_by_ref" in signature.parameters):
         kwargs["source_texts_by_ref"] = source_texts_by_ref
+    if documents and (has_varkw or "documents" in signature.parameters):
+        kwargs["documents"] = documents
     if kwargs:
         return await cast(Any, runner).run(question, **kwargs)
     return await runner.run(question)
@@ -98,6 +101,7 @@ class AssistantService:
         prior_facts: Sequence[CaseFact] = (),
         prior_candidate_issues: Sequence[CandidateIssue] = (),
         source_texts_by_ref: Mapping[str, str] | None = None,
+        documents: Sequence[Any] = (),
     ) -> AssistantResult:
         """Return a typed fail-closed result without reimplementing direct-QA behavior."""
 
@@ -121,6 +125,7 @@ class AssistantService:
                 prior_facts=prior_facts,
                 prior_candidate_issues=prior_candidate_issues,
                 source_texts_by_ref=source_texts_by_ref,
+                documents=documents,
             )
             return AssistantResult(
                 request_mode=mode,

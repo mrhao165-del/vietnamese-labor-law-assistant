@@ -6,8 +6,11 @@ from .models import (
     ContractDurationResult,
     NoticePeriodInput,
     NoticePeriodResult,
+    ProbationTermsInput,
+    ProbationTermsResult,
 )
 from .notice_period import calculate_notice_period
+from .probation import calculate_probation_terms
 
 
 class CalculatorService:
@@ -18,3 +21,6 @@ class CalculatorService:
 
     def calculate_contract_duration(self, payload: ContractDurationInput) -> ContractDurationResult:
         return calculate_contract_duration(payload)
+
+    def calculate_probation_terms(self, payload: ProbationTermsInput) -> ProbationTermsResult:
+        return calculate_probation_terms(payload)

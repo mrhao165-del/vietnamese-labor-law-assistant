@@ -18,7 +18,11 @@ RESULT = ROOT / "evaluation/results/week8_mcp_inspector_verification.json"
 CACHE = ROOT / ".cache/npm-mcp-inspector"
 SERVER_NAME = "legal-calculator"
 SERVER_MODULE = "vietnamese_labor_law_assistant.mcp_servers.legal_calculator.server"
-ALLOWLIST = ["calculate_notice_period", "calculate_contract_duration"]
+ALLOWLIST = [
+    "calculate_notice_period",
+    "calculate_contract_duration",
+    "calculate_probation_terms",
+]
 
 
 def _now() -> str:

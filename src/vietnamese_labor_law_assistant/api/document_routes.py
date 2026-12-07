@@ -7,6 +7,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 
+from vietnamese_labor_law_assistant.decision_support.contract_comparison import (
+    compare_contract_with_labor_law,
+)
 from vietnamese_labor_law_assistant.document_analysis.models import UploadRejectionCode
 from vietnamese_labor_law_assistant.document_analysis.provenance import (
     build_guardrail_document_artifacts,
@@ -14,7 +17,12 @@ from vietnamese_labor_law_assistant.document_analysis.provenance import (
 from vietnamese_labor_law_assistant.document_analysis.security import DocumentSecurityError
 from vietnamese_labor_law_assistant.document_analysis.service import DocumentAnalysisService
 
-from .case_models import CaseDocumentRecord, DocumentUploadResponse
+from .case_models import (
+    CaseDocumentRecord,
+    ContractComparisonFindingResponse,
+    DocumentAnalysisDetailResponse,
+    DocumentUploadResponse,
+)
 from .case_repository import (
     CaseNotFoundError,
     CaseOwnershipError,
@@ -178,6 +186,78 @@ def create_document_router() -> APIRouter:
             return case_repo.get_document(case_id, document_id, owner_id=owner_id)
         except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
             raise _map_document_repo_error(exc) from exc
+
+    @router.get("/{document_id}/analysis", response_model=DocumentAnalysisDetailResponse)
+    async def get_case_document_analysis(
+        case_id: str,
+        document_id: str,
+        case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
+        doc_service: Annotated[DocumentAnalysisService, Depends(resolve_document_analysis_service)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
+    ) -> DocumentAnalysisDetailResponse:
+        try:
+            doc_rec = case_repo.get_document(case_id, document_id, owner_id=owner_id)
+        except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
+            raise _map_document_repo_error(exc) from exc
+
+        try:
+            parsed = await asyncio.to_thread(
+                doc_service.reparse_stored_document,
+                document_id=doc_rec.id,
+                case_id=doc_rec.case_id,
+                stored_filename=doc_rec.stored_filename,
+                display_name_sanitized=doc_rec.display_name_sanitized,
+                media_type=doc_rec.media_type,
+                compressed_size_bytes=doc_rec.compressed_size_bytes,
+                expanded_size_bytes=doc_rec.expanded_size_bytes,
+                sha256=doc_rec.sha256,
+                created_at=doc_rec.created_at,
+                retention_expires_at=doc_rec.retention_expires_at,
+                owner_id=doc_rec.owner_id,
+            )
+        except DocumentSecurityError as exc:
+            raise _map_security_error(exc) from exc
+
+        extraction = doc_service.extract_contract_clauses(parsed)
+        comparison = compare_contract_with_labor_law(parsed, extraction)
+        user_refs, _ = build_guardrail_document_artifacts(parsed)
+        return DocumentAnalysisDetailResponse(
+            document=doc_rec,
+            fact_policy=parsed.fact_policy,
+            page_count=parsed.page_count,
+            scan_only_pages=list(parsed.scan_only_pages),
+            ocr_attempted=parsed.ocr_attempted,
+            evidences=list(parsed.evidences),
+            user_document_refs=list(user_refs),
+            extracted_clauses=list(extraction.clauses),
+            comparison_allowed=comparison.comparison_allowed,
+            contract_comparisons=[
+                ContractComparisonFindingResponse(
+                    finding_id=item.finding_id,
+                    topic=item.topic,
+                    status=item.status.value,
+                    contract_clause_summary_vi=item.contract_clause_summary_vi,
+                    statutory_rule_summary_vi=item.statutory_rule_summary_vi,
+                    comparison_summary_vi=item.comparison_summary_vi,
+                    contract_refs=list(item.contract_refs),
+                    law_refs=list(item.law_refs),
+                    calculator_tool=item.calculator_tool,
+                    calculator_rule_id=item.calculator_rule_id,
+                    calculator_values=dict(item.calculator_values),
+                    caveats_vi=list(item.caveats_vi),
+                )
+                for item in comparison.findings
+            ],
+            conflation_count=len(comparison.conflation_issues),
+            guardrail_status=(
+                comparison.guardrail_result.status.value
+                if comparison.guardrail_result is not None
+                else None
+            ),
+            prompt_injection_signals=list(parsed.prompt_injection_signals),
+            warnings_vi=list(comparison.warnings_vi),
+            disclaimer_vi=comparison.disclaimer_vi,
+        )
 
     @router.delete("/{document_id}", status_code=204)
     def delete_case_document(

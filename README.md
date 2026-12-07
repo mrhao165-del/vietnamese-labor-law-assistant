@@ -107,14 +107,11 @@ using `pymupdf` strictly without silent OCR, `provenance.py` -> `UserDocumentRef
 modules (`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif,memory,timeline,document_analysis}.py`
 plus `evaluation/v1_2_review_packets.py`), additive fail-closed API fields (`request_mode`, `case_id`,
 `case_summary` filtered by released claims, including `timeline_events` and `temporal_conflicts`),
-`/api/v1/cases/{case_id}/documents` untrusted DOCX/PDF upload + cascade disk cleanup (disabled on
-`public` profile until Week 15 auth/rate-limit), and
-`v1.2`/`v1.3` React panels (`CaseAnalysisSections` + `LegalTimelineSection`) with fixed
-non-legal-advice disclaimer. Contract-vs-law comparison (`v1.3` Week 12), upload frontend UI (`v1.3`
-Week 12), temporal corpus (`v2.0`), and additional MCP servers remain planned. Through Week 11
-(`v1.3`), all 5 LOCKED Case Memory gates (`16/16` offline scenarios), all 4 LOCKED Legal Timeline
-gates (`24/24` offline scenarios), and all 6 LOCKED Secure Document Analysis gates (`30/30` offline
-scenarios) pass; in
+`/api/v1/cases/{case_id}/documents` untrusted DOCX/PDF upload + `/analysis` + cascade disk cleanup (disabled on
+`public` profile until Week 15 auth/rate-limit), controlled Articles 25 & 26 Probation Calculator (`calculate_probation_terms`), and
+`v1.2`/`v1.3` React panels (`CaseAnalysisSections` + `LegalTimelineSection` + `CaseDocumentsSection`, backed by `frontend/nginx.conf` `client_max_body_size 11m;`) with fixed
+non-legal-advice disclaimer; temporal corpus (`v2.0`) and additional MCP servers remain planned. Through Week 12
+(`v1.3`), all **17/17** `LOCKED` `v1_3` gates pass offline across `102/102` draft cases (5 Case Memory `16/16`, 4 Legal Timeline `24/24`, 6 Secure Document Analysis `30/30`, and 2 Contract Analysis & Controlled Calculator `32/32` with `contract_vs_law_provenance_conflation_count == 0`); in
 `v1.2`, all
 18 offline gates and all 3 live CPU LLM gates (`gemini-3.1-flash-lite`, `8/8` turns,
 `p50=15893.099 ms <= 30000`, `p95=49818.454 ms <= 60000`, `max_llm_calls=2 <= 3`) pass, with
@@ -126,7 +123,8 @@ external independent human review of the draft holdout datasets still open befor
 [Document Analysis boundary ADR](docs/architecture/adr_document_analysis_boundary.md),
 [v1.3 lockfile manifest](docs/releases/v1_3_lockfile_manifest.json),
 [v1.1 release notes](docs/releases/v1_1_release_notes.md),
-[v1.2 release notes](docs/releases/v1_2_release_notes.md), and
+[v1.2 release notes](docs/releases/v1_2_release_notes.md),
+[v1.3 release notes](docs/releases/v1_3_release_notes.md), and
 [v1.1–v2.0 Decision Support specs and roadmap](docs/decision_support/README.md).
 
 ## RAG pipeline

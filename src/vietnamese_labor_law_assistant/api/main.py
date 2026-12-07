@@ -26,8 +26,17 @@ from vietnamese_labor_law_assistant.decision_support.case_merge import (
     CaseStatus,
     project_active_intake_result,
 )
+from vietnamese_labor_law_assistant.decision_support.contract_comparison import (
+    build_document_source_records_for_case,
+    compare_contract_with_labor_law,
+)
 from vietnamese_labor_law_assistant.decision_support.models import CandidateIssue, CaseFact
-from vietnamese_labor_law_assistant.document_analysis.models import DocumentSecurityPolicy
+from vietnamese_labor_law_assistant.document_analysis.models import (
+    DocumentSecurityPolicy,
+    ParsedUserDocument,
+)
+from vietnamese_labor_law_assistant.document_analysis.security import DocumentSecurityError
+from vietnamese_labor_law_assistant.document_analysis.service import DocumentAnalysisService
 from vietnamese_labor_law_assistant.generation.models import (
     ErrorResponse,
     QueryRequest,
@@ -38,11 +47,12 @@ from vietnamese_labor_law_assistant.guardrails.source_registry import (
     CanonicalSourceRegistry,
     SourceRegistryError,
 )
+from vietnamese_labor_law_assistant.guardrails.verifier_registry import DocumentSourceRecord
 from vietnamese_labor_law_assistant.retrieval.errors import RetrievalError
 from vietnamese_labor_law_assistant.retrieval.models import SearchRequest
 from vietnamese_labor_law_assistant.retrieval.service import LegalRetriever
 
-from .case_models import CaseResponse
+from .case_models import CaseResponse, ContractComparisonFindingResponse
 from .case_repository import (
     CaseNotFoundError,
     CaseOwnershipError,
@@ -52,6 +62,7 @@ from .case_repository import (
 )
 from .case_routes import create_case_router
 from .chat_models import (
+    AttachedDocumentSummaryResponse,
     ChatRequest,
     ChatResponse,
     ConversationCreateRequest,
@@ -70,6 +81,7 @@ from .dependencies import (
     get_store,
     readiness,
     resolve_case_repository,
+    resolve_document_analysis_service,
 )
 from .document_routes import create_document_router
 from .public_mapper import (
@@ -151,6 +163,88 @@ def _load_active_case_context(
         raise _http_for_case_repo_error(exc) from exc
 
 
+def _load_case_document_context(
+    case_repo: CaseRepository,
+    doc_service: DocumentAnalysisService,
+    *,
+    active_case: CaseResponse | None,
+    owner_id: str | None,
+) -> tuple[
+    tuple[DocumentSourceRecord, ...],
+    list[AttachedDocumentSummaryResponse],
+    list[ContractComparisonFindingResponse],
+]:
+    if active_case is None:
+        return (), [], []
+    try:
+        doc_rows = case_repo.list_documents(active_case.id, owner_id=owner_id)
+    except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError):
+        return (), [], []
+    if not doc_rows:
+        return (), [], []
+
+    parsed_docs: list[ParsedUserDocument] = []
+    summaries: list[AttachedDocumentSummaryResponse] = []
+    comparisons: list[ContractComparisonFindingResponse] = []
+    for doc_rec in doc_rows:
+        try:
+            parsed = doc_service.reparse_stored_document(
+                document_id=doc_rec.id,
+                case_id=doc_rec.case_id,
+                stored_filename=doc_rec.stored_filename,
+                display_name_sanitized=doc_rec.display_name_sanitized,
+                media_type=doc_rec.media_type,
+                compressed_size_bytes=doc_rec.compressed_size_bytes,
+                expanded_size_bytes=doc_rec.expanded_size_bytes,
+                sha256=doc_rec.sha256,
+                created_at=doc_rec.created_at,
+                retention_expires_at=doc_rec.retention_expires_at,
+                owner_id=doc_rec.owner_id,
+            )
+        except DocumentSecurityError:
+            summaries.append(
+                AttachedDocumentSummaryResponse(
+                    document_id=doc_rec.id,
+                    display_name_sanitized=doc_rec.display_name_sanitized,
+                    extraction_quality=doc_rec.extraction_quality,
+                    comparison_allowed=False,
+                    clause_count=0,
+                )
+            )
+            continue
+        parsed_docs.append(parsed)
+        extraction = doc_service.extract_contract_clauses(parsed)
+        comparison = compare_contract_with_labor_law(parsed, extraction)
+        summaries.append(
+            AttachedDocumentSummaryResponse(
+                document_id=doc_rec.id,
+                display_name_sanitized=doc_rec.display_name_sanitized,
+                extraction_quality=parsed.extraction_quality.value,
+                comparison_allowed=comparison.comparison_allowed,
+                clause_count=len(extraction.clauses),
+            )
+        )
+        for item in comparison.findings:
+            comparisons.append(
+                ContractComparisonFindingResponse(
+                    finding_id=item.finding_id,
+                    topic=item.topic,
+                    status=item.status.value,
+                    contract_clause_summary_vi=item.contract_clause_summary_vi,
+                    statutory_rule_summary_vi=item.statutory_rule_summary_vi,
+                    comparison_summary_vi=item.comparison_summary_vi,
+                    contract_refs=list(item.contract_refs),
+                    law_refs=list(item.law_refs),
+                    calculator_tool=item.calculator_tool,
+                    calculator_rule_id=item.calculator_rule_id,
+                    calculator_values=dict(item.calculator_values),
+                    caveats_vi=list(item.caveats_vi),
+                )
+            )
+    doc_records = build_document_source_records_for_case(parsed_docs)
+    return doc_records, summaries, comparisons
+
+
 def _build_assistant_run_kwargs(
     service: AssistantService,
     *,
@@ -158,6 +252,7 @@ def _build_assistant_run_kwargs(
     prior_facts: Sequence[CaseFact],
     prior_candidate_issues: Sequence[CandidateIssue],
     source_texts_by_ref: Mapping[str, str],
+    documents: Sequence[DocumentSourceRecord] = (),
 ) -> dict[str, Any]:
     run_sig = inspect.signature(service.run)
     has_varkw = any(
@@ -169,6 +264,7 @@ def _build_assistant_run_kwargs(
         "prior_facts": prior_facts,
         "prior_candidate_issues": prior_candidate_issues,
         "source_texts_by_ref": source_texts_by_ref,
+        "documents": documents,
     }
     for name, value in optional_args.items():
         if value and (has_varkw or name in run_sig.parameters):
@@ -388,6 +484,7 @@ def create_app(
         service: Annotated[AssistantService, Depends(get_assistant_service)],
         repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
         case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
+        doc_service: Annotated[DocumentAnalysisService, Depends(resolve_document_analysis_service)],
         owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> ChatResponse:
         question = " ".join(payload.question.split())
@@ -410,6 +507,13 @@ def create_app(
                 owner_id=owner_id,
             )
         )
+        doc_records, doc_summaries, doc_comparisons = await asyncio.to_thread(
+            _load_case_document_context,
+            case_repo,
+            doc_service,
+            active_case=active_case,
+            owner_id=owner_id,
+        )
         # AssistantService selects the outer mode; direct QA stays owned by AgentService.
         previously_asked = (
             previously_asked_fact_keys_from_messages(repository.messages(conversation["id"]))
@@ -422,6 +526,7 @@ def create_app(
             prior_facts=prior_facts,
             prior_candidate_issues=prior_issues,
             source_texts_by_ref=source_texts_by_ref,
+            documents=doc_records,
         )
         assistant_result = await service.run(question, **run_kwargs)
         result = assistant_result.agent_result
@@ -461,6 +566,9 @@ def create_app(
         )
         request_mode_value = request_mode_literal
         case_summary = case_summary_for(assistant_result.case_analysis)
+        if case_summary is not None and (doc_summaries or doc_comparisons):
+            case_summary.attached_documents = doc_summaries
+            case_summary.contract_comparisons = doc_comparisons
         if (
             assistant_result.case_analysis is not None
             and assistant_result.case_analysis.guardrail_v2_result is not None

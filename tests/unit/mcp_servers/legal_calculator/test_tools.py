@@ -8,8 +8,10 @@ from vietnamese_labor_law_assistant.calculator.contract_duration import (
 from vietnamese_labor_law_assistant.calculator.models import (
     ContractDurationInput,
     NoticePeriodInput,
+    ProbationTermsInput,
 )
 from vietnamese_labor_law_assistant.calculator.notice_period import calculate_notice_period
+from vietnamese_labor_law_assistant.calculator.probation import calculate_probation_terms
 from vietnamese_labor_law_assistant.mcp_servers.legal_calculator.tools import (
     LegalCalculatorToolAdapter,
 )
@@ -28,6 +30,11 @@ class FakeCalculatorService:
         if self.error:
             raise self.error
         return calculate_contract_duration(payload)
+
+    def calculate_probation_terms(self, payload: ProbationTermsInput) -> Any:
+        if self.error:
+            raise self.error
+        return calculate_probation_terms(payload)
 
 
 def _adapter() -> tuple[LegalCalculatorToolAdapter, FakeCalculatorService]:
@@ -71,3 +78,23 @@ def test_invalid_combination_and_unexpected_exception_are_sanitized() -> None:
     assert unexpected.error and unexpected.error.code == "INTERNAL_TOOL_ERROR"
     body = unexpected.model_dump_json()
     assert "secret" not in body and "Traceback" not in body and "do-not-leak" not in body
+
+
+def test_probation_tool_success_and_error_mapping() -> None:
+    adapter, _ = _adapter()
+    exceeds = adapter.calculate_probation_terms(
+        job_level="COLLEGE_OR_HIGHER",
+        proposed_duration_value=90,
+        proposed_duration_unit="calendar_days",
+        probation_wage_vnd=15_000_000,
+        official_wage_vnd=20_000_000,
+    )
+    bad_level = adapter.calculate_probation_terms(job_level="DIRECTOR")
+    bad_unit = adapter.calculate_probation_terms(
+        job_level="OTHER_WORK", proposed_duration_value=6, proposed_duration_unit="months"
+    )
+    assert exceeds.ok and exceeds.data
+    assert exceeds.data.duration_status == "EXCEEDS_LIMIT"
+    assert exceeds.data.wage_status == "BELOW_MINIMUM"
+    assert bad_level.error and bad_level.error.code == "INVALID_JOB_LEVEL"
+    assert bad_unit.error and bad_unit.error.code == "INVALID_PROBATION_DURATION_UNIT"

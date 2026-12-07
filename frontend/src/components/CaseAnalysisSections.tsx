@@ -11,6 +11,7 @@ import {
 } from '../api/modeLabels';
 import type { CaseSummary, Citation, RequestMode } from '../api/types';
 import { verificationLabel } from '../api/verification';
+import { ContractComparisonList } from './CaseDocumentsSection';
 import { LegalTimelineSection } from './LegalTimelineSection';
 
 const DEFAULT_FIXED_DISCLAIMER_VI =
@@ -35,6 +36,8 @@ export function CaseAnalysisSections({
   const guardrailSummary = caseSummary.guardrail_summary ?? null;
   const timelineEvents = caseSummary.timeline_events ?? [];
   const temporalConflicts = caseSummary.temporal_conflicts ?? [];
+  const attachedDocuments = caseSummary.attached_documents ?? [];
+  const contractComparisons = caseSummary.contract_comparisons ?? [];
   const telemetry = caseSummary.telemetry ?? null;
   const disclaimerText = caseSummary.disclaimer_vi ?? DEFAULT_FIXED_DISCLAIMER_VI;
 
@@ -81,6 +84,27 @@ export function CaseAnalysisSections({
         timelineEvents={timelineEvents}
         temporalConflicts={temporalConflicts}
       />
+
+      {attachedDocuments.length > 0 && (
+        <section>
+          <h3 className="font-semibold mb-1.5">Tài liệu đính kèm trong hồ sơ</h3>
+          <ul className="space-y-1">
+            {attachedDocuments.map((doc) => (
+              <li
+                key={doc.document_id}
+                className="rounded border border-outline-variant p-2 text-xs flex items-center justify-between gap-2"
+              >
+                <span className="truncate font-medium">{doc.display_name_sanitized}</span>
+                <span className="text-on-surface-variant shrink-0">
+                  {doc.extraction_quality} · {doc.clause_count} điều khoản
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <ContractComparisonList findings={contractComparisons} />
 
       <section>
         <h3 className="font-semibold mb-1.5">Thông tin còn thiếu</h3>

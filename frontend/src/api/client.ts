@@ -1,8 +1,12 @@
 import { ApiClientError } from './errors';
 import type {
   ApiErrorEnvelope,
+  CaseDocumentRecord,
+  CaseRecord,
   ChatResponse,
   Conversation,
+  DocumentAnalysisDetailResponse,
+  DocumentUploadResponse,
   FeedbackValue,
   Message,
   Readiness,
@@ -52,10 +56,14 @@ export function createApiClient(options: ApiClientOptions = {}) {
     const abort = () => controller.abort();
     signal?.addEventListener('abort', abort, { once: true });
     try {
+      const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
+      const defaultHeaders: Record<string, string> = isFormData
+        ? {}
+        : { 'Content-Type': 'application/json' };
       const response = await fetchImpl(`${baseUrl}${path}`, {
         ...init,
         signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', ...init.headers },
+        headers: { ...defaultHeaders, ...init.headers },
       });
       if (!response.ok) {
         const envelope = (await response.json().catch(() => undefined)) as
@@ -95,14 +103,61 @@ export function createApiClient(options: ApiClientOptions = {}) {
       request<Message[]>(`/api/v1/conversations/${encodeURIComponent(id)}/messages`, {}, signal),
     deleteConversation: (id: string) =>
       request<void>(`/api/v1/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    chat: (question: string, conversationId?: string, signal?: AbortSignal) =>
+    chat: (question: string, conversationId?: string, signal?: AbortSignal, caseId?: string) =>
       request<ChatResponse>(
         '/api/v1/chat',
         {
           method: 'POST',
-          body: JSON.stringify({ question, conversation_id: conversationId }),
+          body: JSON.stringify({
+            question,
+            conversation_id: conversationId,
+            ...(caseId ? { case_id: caseId } : {}),
+          }),
         },
         signal,
+      ),
+    createCase: (title: string, conversationId?: string) =>
+      request<CaseRecord>('/api/v1/cases', {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          ...(conversationId ? { conversation_id: conversationId } : {}),
+        }),
+      }),
+    deleteCase: (caseId: string) =>
+      request<void>(`/api/v1/cases/${encodeURIComponent(caseId)}`, { method: 'DELETE' }),
+    listCaseDocuments: (caseId: string, signal?: AbortSignal) =>
+      request<CaseDocumentRecord[]>(
+        `/api/v1/cases/${encodeURIComponent(caseId)}/documents`,
+        {},
+        signal,
+      ),
+    uploadCaseDocument: (caseId: string, file: File | Blob, filename?: string, signal?: AbortSignal) => {
+      const formData = new FormData();
+      if (filename) {
+        formData.append('file', file, filename);
+      } else {
+        formData.append('file', file);
+      }
+      return request<DocumentUploadResponse>(
+        `/api/v1/cases/${encodeURIComponent(caseId)}/documents`,
+        {
+          method: 'POST',
+          body: formData,
+        },
+        signal,
+      );
+    },
+    getCaseDocumentAnalysis: (caseId: string, documentId: string, signal?: AbortSignal) =>
+      request<DocumentAnalysisDetailResponse>(
+        `/api/v1/cases/${encodeURIComponent(caseId)}/documents/${encodeURIComponent(documentId)}/analysis`,
+        {},
+        signal,
+      ),
+    deleteCaseDocument: (caseId: string, documentId: string) =>
+      request<void>(
+        `/api/v1/cases/${encodeURIComponent(caseId)}/documents/${encodeURIComponent(documentId)}`,
+        { method: 'DELETE' },
       ),
     feedback: (messageId: string, value: FeedbackValue) =>
       request<void>(`/api/v1/messages/${encodeURIComponent(messageId)}/feedback`, {

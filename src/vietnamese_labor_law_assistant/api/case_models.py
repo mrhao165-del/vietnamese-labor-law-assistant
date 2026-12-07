@@ -17,11 +17,15 @@ from vietnamese_labor_law_assistant.decision_support.case_merge import (
 )
 from vietnamese_labor_law_assistant.decision_support.enums import AssertionMode
 from vietnamese_labor_law_assistant.decision_support.models import NormalizedValue, SourceSpan
+from vietnamese_labor_law_assistant.document_analysis.contract_extractor import (
+    ExtractedContractClause,
+)
 from vietnamese_labor_law_assistant.document_analysis.models import (
     DocumentEvidence,
     DocumentFactPolicy,
 )
-from vietnamese_labor_law_assistant.guardrails.provenance import UserDocumentRef
+from vietnamese_labor_law_assistant.guardrails.decision_support import DEFAULT_CASE_DISCLAIMER_VI
+from vietnamese_labor_law_assistant.guardrails.provenance import CanonicalLawRef, UserDocumentRef
 
 _UUID_STORED_FILENAME_PATTERN = (
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,10}$"
@@ -299,3 +303,40 @@ class DocumentUploadResponse(_StrictCaseApiModel):
     prompt_injection_signals: list[str] = Field(default_factory=list)
     warnings_vi: list[str] = Field(default_factory=list)
     parse_latency_ms: float
+
+
+class ContractComparisonFindingResponse(_StrictCaseApiModel):
+    """Disjoint USER_DOCUMENT vs CANONICAL_LAW comparison finding returned over HTTP."""
+
+    finding_id: str
+    topic: str
+    status: str
+    contract_clause_summary_vi: str
+    statutory_rule_summary_vi: str
+    comparison_summary_vi: str
+    contract_refs: list[UserDocumentRef] = Field(default_factory=list)
+    law_refs: list[CanonicalLawRef] = Field(default_factory=list)
+    calculator_tool: str | None = None
+    calculator_rule_id: str | None = None
+    calculator_values: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    caveats_vi: list[str] = Field(default_factory=list)
+
+
+class DocumentAnalysisDetailResponse(_StrictCaseApiModel):
+    """Week-12 inspection response separating USER_DOCUMENT clauses from CANONICAL_LAW."""
+
+    document: CaseDocumentRecord
+    fact_policy: DocumentFactPolicy
+    page_count: int | None = None
+    scan_only_pages: list[int] = Field(default_factory=list)
+    ocr_attempted: Literal[False] = False
+    evidences: list[DocumentEvidence] = Field(default_factory=list)
+    user_document_refs: list[UserDocumentRef] = Field(default_factory=list)
+    extracted_clauses: list[ExtractedContractClause] = Field(default_factory=list)
+    comparison_allowed: bool = False
+    contract_comparisons: list[ContractComparisonFindingResponse] = Field(default_factory=list)
+    conflation_count: int = Field(default=0, ge=0)
+    guardrail_status: str | None = None
+    prompt_injection_signals: list[str] = Field(default_factory=list)
+    warnings_vi: list[str] = Field(default_factory=list)
+    disclaimer_vi: str = DEFAULT_CASE_DISCLAIMER_VI

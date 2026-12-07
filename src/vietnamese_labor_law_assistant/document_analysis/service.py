@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import structlog
 
+from .contract_extractor import ContractExtractionResult, extract_contract_clauses
 from .models import (
     DocumentEvidence,
     DocumentSecurityPolicy,
@@ -249,3 +251,98 @@ class DocumentAnalysisService:
     def delete_stored_artifact(self, stored_filename: str) -> bool:
         """Delete one persisted document file safely through LocalSafeDocumentStorage."""
         return self.storage.delete_stored_filename(stored_filename)
+
+    def extract_contract_clauses(self, parsed: ParsedUserDocument) -> ContractExtractionResult:
+        """Deterministically extract UNVERIFIED USER_DOCUMENT contract clauses."""
+        return extract_contract_clauses(parsed)
+
+    def reparse_stored_document(
+        self,
+        *,
+        document_id: str,
+        case_id: str,
+        stored_filename: str,
+        display_name_sanitized: str,
+        media_type: str,
+        compressed_size_bytes: int,
+        expanded_size_bytes: int,
+        sha256: str,
+        created_at: str,
+        retention_expires_at: str | None = None,
+        owner_id: str | None = None,
+    ) -> ParsedUserDocument:
+        """Re-parse a persisted UUID upload inside safe storage retaining its document_id."""
+        del compressed_size_bytes, expanded_size_bytes
+        started = time.perf_counter()
+        stored_path = self.storage.resolve_safe_path(stored_filename)
+        if not stored_path.is_file():
+            raise DocumentSecurityError(
+                UploadRejectionCode.EMPTY_DOCUMENT,
+                "Tệp tài liệu không còn tồn tại trong kho lưu trữ.",
+            )
+        raw_bytes = stored_path.read_bytes()
+        actual_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+        if actual_sha256 != sha256:
+            raise DocumentSecurityError(
+                UploadRejectionCode.FILE_SIGNATURE_MISMATCH,
+                "Checksum tệp lưu trữ không khớp với hồ sơ tài liệu.",
+            )
+        validated = validate_upload_bytes(
+            filename=display_name_sanitized,
+            content_type=media_type,
+            raw_bytes=raw_bytes,
+            policy=self.policy,
+        )
+        deadline = time.monotonic() + self.policy.parse_timeout_seconds
+        if validated.document_type is DocumentType.DOCX:
+            raw_output = run_with_timeout(
+                lambda: self.docx_parser.parse(stored_path, deadline=deadline),
+                self.policy.parse_timeout_seconds,
+            )
+        else:
+            raw_output = run_with_timeout(
+                lambda: self.pdf_parser.parse(
+                    stored_path,
+                    max_pages=self.policy.max_pdf_pages,
+                    deadline=deadline,
+                ),
+                self.policy.parse_timeout_seconds,
+            )
+
+        full_text, evidences, injection_signals = _build_evidences(
+            document_id=document_id,
+            document_type=validated.document_type,
+            extraction_quality=raw_output.extraction_quality,
+            raw_blocks=raw_output.blocks,
+        )
+        fact_policy = evaluate_fact_extraction_policy(raw_output.extraction_quality)
+        warning_items = list(raw_output.warnings_vi)
+        if fact_policy.warning_vi is not None:
+            warning_items.append(fact_policy.warning_vi)
+        deduped_warnings = tuple(dict.fromkeys(warning_items))
+        latency_ms = round((time.perf_counter() - started) * 1000, 3)
+
+        return ParsedUserDocument(
+            document_id=document_id,
+            case_id=case_id,
+            owner_id=owner_id,
+            stored_filename=stored_filename,
+            display_name_sanitized=validated.display_name_sanitized,
+            document_type=validated.document_type,
+            media_type=validated.media_type,
+            compressed_size_bytes=validated.compressed_size_bytes,
+            expanded_size_bytes=validated.expanded_size_bytes,
+            sha256=validated.sha256,
+            extraction_quality=raw_output.extraction_quality,
+            fact_policy=fact_policy,
+            page_count=raw_output.page_count,
+            scan_only_pages=raw_output.scan_only_pages,
+            ocr_attempted=False,
+            full_text=full_text,
+            evidences=evidences,
+            prompt_injection_signals=injection_signals,
+            warnings_vi=deduped_warnings,
+            retention_expires_at=retention_expires_at,
+            created_at=created_at,
+            parse_latency_ms=latency_ms,
+        )

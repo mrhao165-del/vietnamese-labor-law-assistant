@@ -17,6 +17,7 @@ from pydantic import BaseModel, ValidationError
 from vietnamese_labor_law_assistant.calculator.models import (
     ContractDurationResult,
     NoticePeriodResult,
+    ProbationTermsResult,
 )
 from vietnamese_labor_law_assistant.mcp_servers.legal_calculator.schemas import ToolResponse
 
@@ -87,6 +88,31 @@ class LegalCalculatorMcpClient:
             "calculate_contract_duration",
             {"contract_type": contract_type, "start_date": start_date, "end_date": end_date},
             ToolResponse[ContractDurationResult],
+        )
+
+    async def calculate_probation_terms(
+        self,
+        session: ClientSession,
+        job_level: str,
+        *,
+        proposed_duration_value: int | None = None,
+        proposed_duration_unit: str | None = None,
+        probation_wage_vnd: int | None = None,
+        official_wage_vnd: int | None = None,
+        probation_wage_percent: float | None = None,
+    ) -> ToolResponse[ProbationTermsResult]:
+        return await self._call(
+            session,
+            "calculate_probation_terms",
+            {
+                "job_level": job_level,
+                "proposed_duration_value": proposed_duration_value,
+                "proposed_duration_unit": proposed_duration_unit,
+                "probation_wage_vnd": probation_wage_vnd,
+                "official_wage_vnd": official_wage_vnd,
+                "probation_wage_percent": probation_wage_percent,
+            },
+            ToolResponse[ProbationTermsResult],
         )
 
     async def _call(

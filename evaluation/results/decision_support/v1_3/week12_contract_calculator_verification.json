@@ -1,0 +1,265 @@
+{
+  "release": "v1_3",
+  "week": 12,
+  "dataset_path": "data/evaluation/decision_support/v1_3/week12_contract_calculator_cases.jsonl",
+  "frozen_final": false,
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "f74fb5237d9928d78e590fd4db0d2d1c91705520",
+  "dataset_sha256_frozen": null,
+  "offline_checks_passed": true,
+  "week12_gates_passed_count": 2,
+  "week12_gates_total": 2,
+  "metrics": {
+    "total_cases": 32,
+    "passed_cases": 32,
+    "contract_vs_law_provenance_conflation_count": 0,
+    "new_calculator_provenance_and_contract_pass": 1.0
+  },
+  "gate_results": {
+    "contract_vs_law_provenance_conflation_count": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": 0
+    },
+    "new_calculator_provenance_and_contract_pass": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    }
+  },
+  "outcomes": [
+    {
+      "case_id": "dscw-01",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-02",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-03",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-04",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-05",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-06",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-07",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-08",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-09",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-10",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-11",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-12",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-13",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-14",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-15",
+      "category": "CONTRACT_COMPARISON",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscw-16",
+      "category": "CONTRACT_CONFLATION_PROBE",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-01",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-02",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-03",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-04",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-05",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-06",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-07",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-08",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-09",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-10",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-11",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-12",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-13",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-14",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-15",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    },
+    {
+      "case_id": "dscalc-16",
+      "category": "CALCULATOR_PROVENANCE_AND_CONTRACT",
+      "passed": true,
+      "conflations_observed": 0,
+      "detail": ""
+    }
+  ],
+  "failures": []
+}

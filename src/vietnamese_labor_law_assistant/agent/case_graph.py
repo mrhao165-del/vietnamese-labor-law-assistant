@@ -180,6 +180,7 @@ class CaseAnalysisState(TypedDict, total=False):
     prior_candidate_issues: list[CandidateIssue]
     turn_facts: list[CaseFact]
     source_texts_by_ref: dict[str, str]
+    documents: list[Any]
     outcome: str
     status: str
     reason_code: str
@@ -702,6 +703,9 @@ def build_case_graph(
                 for param in verify_sig.parameters.values()
             )
             if has_varkw or "source_texts_by_ref" in verify_sig.parameters:
+                extra_kwargs: dict[str, Any] = {}
+                if "documents" in verify_sig.parameters or has_varkw:
+                    extra_kwargs["documents"] = tuple(state.get("documents") or ())
                 outcome = cast(Any, guardrail_runner).verify(
                     intake,
                     refined,
@@ -710,6 +714,7 @@ def build_case_graph(
                     source_text=normalized_question,
                     source_texts_by_ref=refs_map,
                     current_source_ref=current_ref,
+                    **extra_kwargs,
                 )
             else:
                 outcome = guardrail_runner.verify(
@@ -949,6 +954,7 @@ class CaseGraph:
         prior_facts: Sequence[CaseFact] = (),
         prior_candidate_issues: Sequence[CandidateIssue] = (),
         source_texts_by_ref: Mapping[str, str] | None = None,
+        documents: Sequence[Any] = (),
     ) -> CaseAnalysisResult:
         """Execute the finite case-analysis DAG once for one user message."""
         request_id = str(uuid.uuid4())
@@ -960,6 +966,7 @@ class CaseGraph:
                 "prior_facts": list(prior_facts),
                 "prior_candidate_issues": list(prior_candidate_issues),
                 "source_texts_by_ref": dict(source_texts_by_ref) if source_texts_by_ref else {},
+                "documents": list(documents),
                 "status": "",
                 "reason_code": "",
                 "message": "",

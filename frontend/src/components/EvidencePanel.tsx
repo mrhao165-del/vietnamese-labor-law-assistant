@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
-import type { CaseSummary, Citation, RequestMode, ToolTrace, Verification } from '../api/types';
+import type {
+  CaseDocumentRecord,
+  CaseSummary,
+  Citation,
+  DocumentAnalysisDetailResponse,
+  RequestMode,
+  ToolTrace,
+  Verification,
+} from '../api/types';
 import { verificationLabel } from '../api/verification';
 import { CaseAnalysisSections } from './CaseAnalysisSections';
+import { CaseDocumentsSection } from './CaseDocumentsSection';
 
-type TabKey = 'citations' | 'case' | 'process' | 'verify';
+type TabKey = 'citations' | 'case' | 'documents' | 'process' | 'verify';
 
 export function EvidencePanel({
   citations,
@@ -12,6 +21,15 @@ export function EvidencePanel({
   hasConversation,
   caseSummary = null,
   requestMode = null,
+  caseId = null,
+  caseDocuments = [],
+  selectedDocumentAnalysis = null,
+  uploadingDocument = false,
+  deletingCase = false,
+  onUploadDocument,
+  onSelectDocumentAnalysis,
+  onDeleteDocument,
+  onDeleteCase,
 }: {
   citations: Citation[];
   toolTrace: ToolTrace[];
@@ -19,7 +37,17 @@ export function EvidencePanel({
   hasConversation: boolean;
   caseSummary?: CaseSummary | null;
   requestMode?: RequestMode | null;
+  caseId?: string | null;
+  caseDocuments?: CaseDocumentRecord[];
+  selectedDocumentAnalysis?: DocumentAnalysisDetailResponse | null;
+  uploadingDocument?: boolean;
+  deletingCase?: boolean;
+  onUploadDocument?: (file: File) => void;
+  onSelectDocumentAnalysis?: (documentId: string) => void;
+  onDeleteDocument?: (documentId: string) => void;
+  onDeleteCase?: () => void;
 }) {
+  const showDocumentsTab = Boolean(onUploadDocument) || caseDocuments.length > 0 || caseId !== null;
   const [tab, setTab] = useState<TabKey>(() => (caseSummary ? 'case' : 'citations'));
 
   useEffect(() => {
@@ -28,14 +56,24 @@ export function EvidencePanel({
     }
   }, [caseSummary]);
 
-  const activeTab: TabKey = !caseSummary && tab === 'case' ? 'citations' : tab;
+  const activeTab: TabKey =
+    !caseSummary && tab === 'case'
+      ? 'citations'
+      : !showDocumentsTab && tab === 'documents'
+        ? 'citations'
+        : tab;
 
   const tabs: readonly TabKey[] = caseSummary
-    ? (['case', 'citations', 'process', 'verify'] as const)
-    : (['citations', 'process', 'verify'] as const);
+    ? showDocumentsTab
+      ? (['case', 'documents', 'citations', 'process', 'verify'] as const)
+      : (['case', 'citations', 'process', 'verify'] as const)
+    : showDocumentsTab
+      ? (['citations', 'documents', 'process', 'verify'] as const)
+      : (['citations', 'process', 'verify'] as const);
 
   const tabLabel = (key: TabKey): string => {
     if (key === 'case') return 'Tình huống';
+    if (key === 'documents') return 'Tài liệu';
     if (key === 'citations') return 'Căn cứ';
     if (key === 'process') return 'Quy trình xử lý';
     return 'Kiểm chứng';
@@ -43,7 +81,7 @@ export function EvidencePanel({
 
   return (
     <aside className="w-[350px] border-l border-outline-variant overflow-y-auto">
-      <div className="flex border-b">
+      <div className="flex border-b flex-wrap">
         {tabs.map((item) => (
           <button
             type="button"
@@ -56,7 +94,19 @@ export function EvidencePanel({
         ))}
       </div>
       <div className="p-md">
-        {!hasConversation ? (
+        {activeTab === 'documents' && showDocumentsTab ? (
+          <CaseDocumentsSection
+            caseId={caseId}
+            documents={caseDocuments}
+            selectedAnalysis={selectedDocumentAnalysis}
+            uploading={uploadingDocument}
+            deletingCase={deletingCase}
+            onUploadFile={onUploadDocument}
+            onSelectDocumentAnalysis={onSelectDocumentAnalysis}
+            onDeleteDocument={onDeleteDocument}
+            onDeleteCase={onDeleteCase}
+          />
+        ) : !hasConversation ? (
           <p>Thông tin sẽ hiển thị sau câu hỏi đầu tiên.</p>
         ) : activeTab === 'case' && caseSummary ? (
           <CaseAnalysisSections

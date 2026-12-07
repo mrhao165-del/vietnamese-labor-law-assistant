@@ -39,6 +39,7 @@ from vietnamese_labor_law_assistant.guardrails.service import CitationGuardrailS
 from vietnamese_labor_law_assistant.guardrails.source_registry import CanonicalSourceRegistry
 from vietnamese_labor_law_assistant.guardrails.verifier_registry import (
     CalculatorCallRecord,
+    DocumentSourceRecord,
     FactSourceRecord,
     GuardrailV2Context,
     LegalApplicationRecord,
@@ -275,6 +276,7 @@ class BundleCaseGuardrailRunner:
         source_text: str | None = None,
         source_texts_by_ref: Mapping[str, str] | None = None,
         current_source_ref: str | None = None,
+        documents: Sequence[DocumentSourceRecord] = (),
     ) -> CaseGuardrailRunOutcome:
         """Build read-only GuardrailV2Context and verify generated claims fail-closed."""
         calc_outputs, calc_records = _extract_calculator_records(evidence_bundle)
@@ -364,6 +366,7 @@ class BundleCaseGuardrailRunner:
 
         v2_context = GuardrailV2Context(
             facts=fact_records,
+            documents=tuple(documents),
             calculator_calls=calc_records,
             legal_applications=app_records,
             decision_options=to_decision_option_records(decision_options),

@@ -8,6 +8,18 @@ export type RequestMode = 'DIRECT_QA' | 'CASE_ANALYSIS' | 'OUT_OF_SCOPE';
 export type RefinedIssueStatus = 'ACTIVE' | 'POSSIBLE' | 'RESOLVED_OUT' | 'UNSUPPORTED_SCOPE';
 export type FactCriticality = 'CRITICAL' | 'IMPORTANT' | 'OPTIONAL';
 export type DatePrecision = 'EXACT' | 'MONTH' | 'YEAR' | 'RELATIVE' | 'UNKNOWN';
+export type ExtractionQuality =
+  | 'OK'
+  | 'LOW_CONFIDENCE_LAYOUT'
+  | 'GARBLED_TEXT'
+  | 'NEEDS_OCR'
+  | 'UNSUPPORTED';
+export type ContractComparisonStatus =
+  | 'CONFLICT_WITH_LAW'
+  | 'CONSISTENT_WITH_LAW'
+  | 'REQUIRES_CLARIFICATION'
+  | 'LOW_QUALITY_BLOCKED'
+  | 'INSUFFICIENT_CONTRACT_DATA';
 export type VerificationStatus =
   | 'SUPPORTED'
   | 'PARTIALLY_SUPPORTED'
@@ -193,6 +205,141 @@ export interface TemporalConflictSummary {
   blocks_calculator: boolean;
 }
 
+export interface AttachedDocumentSummary {
+  document_id: string;
+  display_name_sanitized: string;
+  extraction_quality: ExtractionQuality | string;
+  comparison_allowed: boolean;
+  clause_count: number;
+}
+
+export interface CaseDocumentRecord {
+  id: string;
+  case_id: string;
+  owner_id?: string | null;
+  stored_filename: string;
+  display_name_sanitized: string;
+  media_type: string;
+  compressed_size_bytes: number;
+  expanded_size_bytes: number;
+  sha256: string;
+  extraction_quality: ExtractionQuality | string;
+  retention_expires_at?: string | null;
+  created_at: string;
+}
+
+export interface DocumentFactPolicy {
+  extraction_quality: ExtractionQuality | string;
+  fact_extraction_allowed: boolean;
+  reference_only: boolean;
+  rule_critical_eligible: boolean;
+  requires_user_confirmation: boolean;
+  default_verification_status: string;
+  warning_vi?: string | null;
+}
+
+export interface DocumentEvidence {
+  evidence_id: string;
+  document_id: string;
+  document_type: string;
+  page_number?: number | null;
+  paragraph_index?: number | null;
+  table_index?: number | null;
+  row_index?: number | null;
+  col_index?: number | null;
+  block_index?: number | null;
+  text: string;
+  extraction_method: string;
+  extraction_quality: ExtractionQuality | string;
+  prompt_injection_signals: string[];
+}
+
+export interface UserDocumentRef {
+  ref_type: 'user_document';
+  document_id: string;
+  evidence_id: string;
+  page_or_block: string;
+  extraction_quality: string;
+  quote: string;
+}
+
+export interface CanonicalLawRef {
+  ref_type: 'canonical_law';
+  chunk_id: string;
+  article_number: number;
+  clause_number?: number | null;
+  point_label?: string | null;
+  content_sha256: string;
+}
+
+export interface ContractClauseExtract {
+  clause_id: string;
+  clause_kind: string;
+  raw_value: string;
+  normalized_value: string | number | boolean;
+  unit?: string | null;
+  source_type: 'USER_DOCUMENT';
+  verification_status: 'UNVERIFIED';
+  eligible_for_comparison: boolean;
+  user_document_ref: UserDocumentRef;
+}
+
+export interface ContractComparisonFinding {
+  finding_id: string;
+  topic: string;
+  status: ContractComparisonStatus | string;
+  contract_clause_summary_vi: string;
+  statutory_rule_summary_vi: string;
+  comparison_summary_vi: string;
+  contract_refs: UserDocumentRef[];
+  law_refs: CanonicalLawRef[];
+  calculator_tool?: string | null;
+  calculator_rule_id?: string | null;
+  calculator_values?: Record<string, unknown>;
+  caveats_vi?: string[];
+}
+
+export interface DocumentUploadResponse {
+  document: CaseDocumentRecord;
+  fact_policy: DocumentFactPolicy;
+  page_count?: number | null;
+  scan_only_pages: number[];
+  ocr_attempted: false;
+  evidences: DocumentEvidence[];
+  user_document_refs: UserDocumentRef[];
+  prompt_injection_signals: string[];
+  warnings_vi: string[];
+  parse_latency_ms: number;
+}
+
+export interface DocumentAnalysisDetailResponse {
+  document: CaseDocumentRecord;
+  fact_policy: DocumentFactPolicy;
+  page_count?: number | null;
+  scan_only_pages: number[];
+  ocr_attempted: false;
+  evidences: DocumentEvidence[];
+  user_document_refs: UserDocumentRef[];
+  extracted_clauses: ContractClauseExtract[];
+  comparison_allowed: boolean;
+  contract_comparisons: ContractComparisonFinding[];
+  conflation_count: number;
+  guardrail_status?: string | null;
+  prompt_injection_signals: string[];
+  warnings_vi: string[];
+  disclaimer_vi: string;
+}
+
+export interface CaseRecord {
+  id: string;
+  owner_id?: string | null;
+  title: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  conversation_ids: string[];
+}
+
 export interface CaseSummary {
   status: string;
   reason_code: string;
@@ -212,6 +359,8 @@ export interface CaseSummary {
   guardrail_summary?: GuardrailV2Summary | null;
   timeline_events?: TimelineEventSummary[];
   temporal_conflicts?: TemporalConflictSummary[];
+  attached_documents?: AttachedDocumentSummary[];
+  contract_comparisons?: ContractComparisonFinding[];
   telemetry?: CaseTelemetrySummary | null;
   disclaimer_vi?: string | null;
 }

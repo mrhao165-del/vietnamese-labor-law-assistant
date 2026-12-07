@@ -10,16 +10,41 @@ from .enums import (
     DurationUnit,
     EmployeeRole,
     NoticeSpecialCase,
+    ProbationDurationUnit,
+    ProbationJobLevel,
     RuleSupportStatus,
 )
 from .errors import InvalidInputCombinationError, RuleNotFoundError
 from .models import LegalBasis, NoticePeriodInput
 
 SOURCE_CHUNK_ARTICLE_20 = "ll_d0c5f537983c0aad635529f412e426f5"
+SOURCE_CHUNK_ARTICLE_25_1 = "ll_2b3bba91b4c4a9ce4d2b537ae3c939c1"
+SOURCE_CHUNK_ARTICLE_25_2 = "ll_d2c1ebbda5fe10338e6a7e906891a94c"
+SOURCE_CHUNK_ARTICLE_25_3 = "ll_841140438496ae53c44d57f327ada7fa"
+SOURCE_CHUNK_ARTICLE_25_4 = "ll_3c1f3fbdd5d55bc9eed53940b2dee224"
+SOURCE_CHUNK_ARTICLE_26 = "ll_72b73fd9ca58ebaafbee2d223a7f5875"
 SOURCE_CHUNK_ARTICLE_35_NOTICE = "ll_6af59ba448952c1c927978713d34d984"
 SOURCE_CHUNK_ARTICLE_35_NO_NOTICE = "ll_610e9077fc973dabc980978eb3f3da54"
 SOURCE_CHUNK_ARTICLE_97_WAGE_DELAY = "ll_637097a07e629f3154a38864853c6790"
 SOURCE_SNAPSHOT_DATE = "2026-07-10"
+
+_CHUNK_SHA256: dict[str, str] = {
+    SOURCE_CHUNK_ARTICLE_20: ("f48ab9ffee77e7c439dfd0ba82c2a9c6447a65aedbfc9c547168e9befe726647"),
+    SOURCE_CHUNK_ARTICLE_25_1: ("f52b118175f9a46b341fd82bdee61c500d5559ba199e388f724911b9e7c00996"),
+    SOURCE_CHUNK_ARTICLE_25_2: ("dfc1307a7176d9dcc234b685494a80c1630f3c7a1d203f0ae25f4d6dc6bed15c"),
+    SOURCE_CHUNK_ARTICLE_25_3: ("8b7afcce077ace62e85e69836c22f74e8dc7b775dc8b43880498b78766cd3bfe"),
+    SOURCE_CHUNK_ARTICLE_25_4: ("381fb144f3df890cae3e4608e94a0308dcf6bff17ad95788b0bb62fcf58943bb"),
+    SOURCE_CHUNK_ARTICLE_26: ("79e7d41e013763cc49584ae983d5b221b6a3ff76ea754704359bb9c4e8d908fa"),
+    SOURCE_CHUNK_ARTICLE_35_NOTICE: (
+        "4eca02e1d518da815fc03a42b0bce261ca96a36d384651a00782074f6d4a6e71"
+    ),
+    SOURCE_CHUNK_ARTICLE_35_NO_NOTICE: (
+        "7e7aab648068f8ad82bc75fa1aa74a65c1e88cee70ae2a54a4d662b1af0ca1fd"
+    ),
+    SOURCE_CHUNK_ARTICLE_97_WAGE_DELAY: (
+        "b48e7c0f3102eb1b1f5d5ef99e1b16aaab29ad038b683a87b7827ad48116381b"
+    ),
+}
 
 STANDARD_NOTICE_WARNING = (
     "Kết quả chỉ áp dụng cho người lao động đơn phương chấm dứt hợp đồng trong phạm vi "
@@ -36,7 +61,7 @@ EXTERNAL_REGULATION_WARNING = (
 )
 
 
-def _basis(article: int, clause: int, point: str, source_chunk_id: str) -> LegalBasis:
+def _basis(article: int, clause: int | None, point: str | None, source_chunk_id: str) -> LegalBasis:
     return LegalBasis(
         document_id="labor_law",
         document_name="labor_law",
@@ -46,7 +71,28 @@ def _basis(article: int, clause: int, point: str, source_chunk_id: str) -> Legal
         source_chunk_id=source_chunk_id,
         source_label="labor_law.docx",
         source_snapshot_date=SOURCE_SNAPSHOT_DATE,
+        content_sha256=_CHUNK_SHA256[source_chunk_id],
+        rule_version="1.0.0",
     )
+
+
+@dataclass(frozen=True)
+class ProbationDurationRule:
+    rule_id: str
+    job_level: ProbationJobLevel
+    max_duration: int
+    unit: ProbationDurationUnit
+    legal_basis: tuple[LegalBasis, ...]
+    assumptions: tuple[str, ...] = ()
+    rule_version: str = "1.0.0"
+
+
+@dataclass(frozen=True)
+class ProbationWageRule:
+    rule_id: str
+    minimum_wage_percent: int
+    legal_basis: tuple[LegalBasis, ...]
+    rule_version: str = "1.0.0"
 
 
 @dataclass(frozen=True)
@@ -154,6 +200,8 @@ NOTICE_RULES: tuple[NoticeRule, ...] = (
                 source_chunk_id=SOURCE_CHUNK_ARTICLE_97_WAGE_DELAY,
                 source_label="labor_law.docx",
                 source_snapshot_date=SOURCE_SNAPSHOT_DATE,
+                content_sha256=_CHUNK_SHA256[SOURCE_CHUNK_ARTICLE_97_WAGE_DELAY],
+                rule_version="1.0.0",
             ),
         ),
         STANDARD_NOTICE_WARNING,
@@ -273,3 +321,55 @@ def select_contract_duration_rule(contract_type: ContractDurationType) -> Contra
         if rule.contract_type == contract_type:
             return rule
     raise RuleNotFoundError("no contract-duration rule matches the validated inputs")
+
+
+PROBATION_DURATION_RULES: tuple[ProbationDurationRule, ...] = (
+    ProbationDurationRule(
+        "PROBATION_ART25_1_ENTERPRISE_MANAGER",
+        ProbationJobLevel.ENTERPRISE_MANAGER,
+        180,
+        ProbationDurationUnit.CALENDAR_DAYS,
+        (_basis(25, 1, None, SOURCE_CHUNK_ARTICLE_25_1),),
+        assumptions=(
+            "Đối với công việc của người quản lý doanh nghiệp cần đối chiếu thêm định nghĩa tại "
+            "Luật Doanh nghiệp / Luật Quản lý, sử dụng vốn nhà nước ngoài snapshot hiện tại.",
+        ),
+    ),
+    ProbationDurationRule(
+        "PROBATION_ART25_2_COLLEGE_OR_HIGHER",
+        ProbationJobLevel.COLLEGE_OR_HIGHER,
+        60,
+        ProbationDurationUnit.CALENDAR_DAYS,
+        (_basis(25, 2, None, SOURCE_CHUNK_ARTICLE_25_2),),
+    ),
+    ProbationDurationRule(
+        "PROBATION_ART25_3_INTERMEDIATE_OR_TECHNICAL",
+        ProbationJobLevel.INTERMEDIATE_OR_TECHNICAL,
+        30,
+        ProbationDurationUnit.CALENDAR_DAYS,
+        (_basis(25, 3, None, SOURCE_CHUNK_ARTICLE_25_3),),
+    ),
+    ProbationDurationRule(
+        "PROBATION_ART25_4_OTHER_WORK",
+        ProbationJobLevel.OTHER_WORK,
+        6,
+        ProbationDurationUnit.WORKING_DAYS,
+        (_basis(25, 4, None, SOURCE_CHUNK_ARTICLE_25_4),),
+        assumptions=(
+            "06 ngày làm việc theo khoản 4 Điều 25 không được tự quy đổi sang ngày lịch.",
+        ),
+    ),
+)
+
+PROBATION_WAGE_RULE = ProbationWageRule(
+    "PROBATION_ART26_MIN_85_PERCENT",
+    85,
+    (_basis(26, None, None, SOURCE_CHUNK_ARTICLE_26),),
+)
+
+
+def select_probation_duration_rule(job_level: ProbationJobLevel) -> ProbationDurationRule:
+    for rule in PROBATION_DURATION_RULES:
+        if rule.job_level == job_level:
+            return rule
+    raise RuleNotFoundError("no probation duration rule matches the validated job level")

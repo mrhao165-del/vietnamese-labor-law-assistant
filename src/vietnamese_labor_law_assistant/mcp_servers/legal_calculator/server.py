@@ -15,10 +15,13 @@ from vietnamese_labor_law_assistant.calculator.enums import (
     ContractType,
     EmployeeRole,
     NoticeSpecialCase,
+    ProbationDurationUnit,
+    ProbationJobLevel,
 )
 from vietnamese_labor_law_assistant.calculator.models import (
     ContractDurationResult,
     NoticePeriodResult,
+    ProbationTermsResult,
 )
 from vietnamese_labor_law_assistant.common.logging import configure_logging
 from vietnamese_labor_law_assistant.common.settings import get_settings
@@ -41,14 +44,14 @@ def _call_result(response: ToolResponse[DataT]) -> CallToolResult:
 
 
 def create_server(adapter: LegalCalculatorToolAdapter | None = None) -> FastMCP:
-    """Create the two-tool allowlist without loading retrieval, models, or network clients."""
+    """Create the three-tool allowlist without loading retrieval, models, or network clients."""
     tools = adapter or LegalCalculatorToolAdapter()
     mcp = FastMCP(
         "Vietnamese Labor Law Legal Calculator",
         instructions=(
             "Deterministic source-backed calculations for supported employee termination notice "
-            "periods and labor-contract date durations. Results are retrieval support, not "
-            "legal advice."
+            "periods, labor-contract date durations, and Articles 25-26 probation bounds. Results "
+            "are retrieval support, not legal advice."
         ),
     )
 
@@ -86,6 +89,35 @@ def create_server(adapter: LegalCalculatorToolAdapter | None = None) -> FastMCP:
     ) -> Annotated[CallToolResult, ToolResponse[ContractDurationResult]]:
         """Calculates ISO-date contract duration and the Article 20 fixed-term maximum boundary."""
         return _call_result(tools.calculate_contract_duration(contract_type, start_date, end_date))
+
+    @mcp.tool(name="calculate_probation_terms", structured_output=True)
+    def calculate_probation_terms(
+        job_level: Annotated[
+            str, Field(json_schema_extra={"enum": [value.value for value in ProbationJobLevel]})
+        ],
+        proposed_duration_value: int | None = None,
+        proposed_duration_unit: Annotated[
+            str | None,
+            Field(
+                default=None,
+                json_schema_extra={"enum": [value.value for value in ProbationDurationUnit]},
+            ),
+        ] = None,
+        probation_wage_vnd: int | None = None,
+        official_wage_vnd: int | None = None,
+        probation_wage_percent: float | None = None,
+    ) -> Annotated[CallToolResult, ToolResponse[ProbationTermsResult]]:
+        """Evaluate Articles 25 and 26 probation duration ceiling and 85% wage minimum."""
+        return _call_result(
+            tools.calculate_probation_terms(
+                job_level=job_level,
+                proposed_duration_value=proposed_duration_value,
+                proposed_duration_unit=proposed_duration_unit,
+                probation_wage_vnd=probation_wage_vnd,
+                official_wage_vnd=official_wage_vnd,
+                probation_wage_percent=probation_wage_percent,
+            )
+        )
 
     return mcp
 

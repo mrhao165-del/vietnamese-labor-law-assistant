@@ -266,3 +266,63 @@ def test_document_routes_reject_security_threats_public_profile_and_rollback_on_
         assert list(rb_uploads.iterdir()) == []
 
     _ = case_repo
+
+
+def test_document_analysis_detail_route_returns_contract_comparison_and_enforces_ownership(
+    tmp_path: Path,
+) -> None:
+    client, _repo, _uploads = _build_test_app(tmp_path / "analysis")
+    contract_bytes = _build_docx_bytes(
+        [
+            "Hợp đồng lao động xác định thời hạn 48 tháng.",
+            "Công việc yêu cầu trình độ đại học.",
+            "Thời gian thử việc 90 ngày; lương thử việc 75% mức lương chính thức.",
+        ]
+    )
+    with client:
+        case_res = client.post(
+            "/api/v1/cases",
+            headers={"X-Owner-ID": "owner-a"},
+            json={"title": "Contract Analysis Route Case"},
+        )
+        assert case_res.status_code == 201
+        case_id = case_res.json()["id"]
+
+        up = client.post(
+            f"/api/v1/cases/{case_id}/documents",
+            headers={"X-Owner-ID": "owner-a"},
+            files={
+                "file": (
+                    "hop_dong_48_thang.docx",
+                    contract_bytes,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert up.status_code == 201
+        doc_id = up.json()["document"]["id"]
+
+        detail = client.get(
+            f"/api/v1/cases/{case_id}/documents/{doc_id}/analysis",
+            headers={"X-Owner-ID": "owner-a"},
+        )
+        assert detail.status_code == 200
+        body = detail.json()
+        assert body["comparison_allowed"] is True
+        assert body["conflation_count"] == 0
+        assert body["guardrail_status"] == "SUPPORTED"
+        assert len(body["extracted_clauses"]) >= 4
+        assert any(c["status"] == "CONFLICT_WITH_LAW" for c in body["contract_comparisons"])
+
+        forbidden = client.get(
+            f"/api/v1/cases/{case_id}/documents/{doc_id}/analysis",
+            headers={"X-Owner-ID": "owner-b"},
+        )
+        assert forbidden.status_code == 403
+        assert forbidden.json()["error_code"] == "CASE_OWNERSHIP_FORBIDDEN"
+
+        missing = client.get(
+            f"/api/v1/cases/{case_id}/documents/missing-doc/analysis",
+            headers={"X-Owner-ID": "owner-a"},
+        )
+        assert missing.status_code == 404
