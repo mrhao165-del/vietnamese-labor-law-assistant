@@ -7,12 +7,19 @@ from typing import Any
 
 from vietnamese_labor_law_assistant.agent.case_graph import CaseAnalysisResult
 from vietnamese_labor_law_assistant.agent.models import AgentResult
+from vietnamese_labor_law_assistant.guardrails.decision_support import DEFAULT_CASE_DISCLAIMER_VI
 from vietnamese_labor_law_assistant.guardrails.source_registry import CanonicalSourceRegistry
 
 from .chat_models import (
+    CalculatorResultSummaryResponse,
     CaseFactSummaryResponse,
     CaseSummaryResponse,
+    CaseTelemetrySummaryResponse,
     CitationResponse,
+    DecisionOptionSummaryResponse,
+    GuardrailClaimSummaryResponse,
+    GuardrailV2SummaryResponse,
+    LegalApplicationSummaryResponse,
     MissingFactSummaryResponse,
     PlannedEvidenceSummaryResponse,
     RefinedIssueSummaryResponse,
@@ -46,7 +53,25 @@ _SAFE_FAILURE_MESSAGES = {
     "CASE_INTAKE_PROVIDER_ERROR": _CASE_INTAKE_UNAVAILABLE_MESSAGE,
     "CASE_INTAKE_UNEXPECTED_ERROR": _CASE_INTAKE_UNAVAILABLE_MESSAGE,
     "CASE_INTAKE_INVALID_INPUT": "Nội dung đầu vào chưa hợp lệ để trích xuất tình huống.",
+    "GUARDRAIL_V2_BLOCKED": _INSUFFICIENT_USER_MESSAGE,
+    "GUARDRAIL_V2_ERROR": _INSUFFICIENT_USER_MESSAGE,
+    "RULE_APPLICATION_ERROR": _INSUFFICIENT_USER_MESSAGE,
+    "EVIDENCE_EXECUTION_ERROR": _INSUFFICIENT_USER_MESSAGE,
+    "EVIDENCE_EXECUTION_TIMEOUT": (
+        "Quá trình thu thập chứng cứ vượt quá thời gian cho phép; hệ thống dừng an toàn."
+    ),
+    "EVIDENCE_EXECUTION_INVALID_STATE": _INSUFFICIENT_USER_MESSAGE,
 }
+_FAIL_CLOSED_CASE_REASONS = frozenset(
+    {
+        "EVIDENCE_EXECUTION_ERROR",
+        "EVIDENCE_EXECUTION_TIMEOUT",
+        "EVIDENCE_EXECUTION_INVALID_STATE",
+        "RULE_APPLICATION_ERROR",
+        "GUARDRAIL_V2_ERROR",
+        "GUARDRAIL_V2_BLOCKED",
+    }
+)
 
 
 def public_answer(
@@ -150,14 +175,21 @@ def verification_for(result: AgentResult) -> VerificationResponse | None:
     if not isinstance(raw, dict):
         return None
     claims = raw.get("claims", [])
-    checks = [
-        {
+    checks: list[dict[str, Any]] = []
+    for item in claims:
+        if not isinstance(item, dict):
+            continue
+        entry: dict[str, Any] = {
             "label": str(item.get("claim_id", "claim")),
             "passed": item.get("status") in {"SUPPORTED", "PARTIALLY_SUPPORTED"},
         }
-        for item in claims
-        if isinstance(item, dict)
-    ]
+        if isinstance(item.get("kind"), str):
+            entry["kind"] = item["kind"]
+        if isinstance(item.get("status"), str):
+            entry["status"] = item["status"]
+        if isinstance(item.get("reason_codes"), list):
+            entry["reason_codes"] = [str(rc)[:80] for rc in item["reason_codes"][:8]]
+        checks.append(entry)
     return VerificationResponse(
         status=str(raw.get("status", "INSUFFICIENT_CONTEXT")),
         warnings=[str(item)[:300] for item in raw.get("warnings", []) if isinstance(item, str)],
@@ -242,6 +274,158 @@ def case_summary_for(case_result: CaseAnalysisResult | None) -> CaseSummaryRespo
     )
     scope_caveats = [c[:300] for c in skeleton.scope_caveats] if skeleton is not None else []
 
+    gv2 = case_result.guardrail_v2_result
+    blocked_or_failed = case_result.reason_code in _FAIL_CLOSED_CASE_REASONS or (
+        gv2 is not None
+        and (
+            gv2.failed_closed
+            or gv2.unsupported_application_claim_released > 0
+            or gv2.status.value == "UNSUPPORTED"
+        )
+    )
+
+    calculator_results: list[CalculatorResultSummaryResponse] = []
+    if case_result.evidence_bundle is not None and not blocked_or_failed:
+        safe_calc_keys = (
+            "rule_id",
+            "limit_status",
+            "support_status",
+            "notice_required",
+            "notice_days",
+            "unit",
+            "elapsed_days",
+        )
+        for item in case_result.evidence_bundle.items:
+            if item.kind.value != "CALCULATOR":
+                continue
+            raw_data = item.response.get("data")
+            calc_values: dict[str, Any] = {}
+            calc_rule_id: str | None = None
+            basis_chunks: list[str] = []
+            if isinstance(raw_data, Mapping):
+                if isinstance(raw_data.get("rule_id"), str):
+                    calc_rule_id = raw_data["rule_id"][:80]
+                for key in safe_calc_keys:
+                    if key in raw_data and raw_data[key] is not None:
+                        calc_values[key] = _safe_value(raw_data[key])
+                raw_basis = raw_data.get("legal_basis")
+                if isinstance(raw_basis, Sequence) and not isinstance(raw_basis, (str, bytes)):
+                    for basis in raw_basis:
+                        if isinstance(basis, Mapping) and isinstance(
+                            basis.get("source_chunk_id"), str
+                        ):
+                            basis_chunks.append(basis["source_chunk_id"][:120])
+            calculator_results.append(
+                CalculatorResultSummaryResponse(
+                    call_id=item.item_id[:80],
+                    tool_name=item.tool_name.value,
+                    status="ok" if item.ok else "error",
+                    rule_id=calc_rule_id,
+                    values=calc_values,
+                    legal_basis_chunk_ids=list(dict.fromkeys(basis_chunks)),
+                    error_code=item.error_code[:80] if item.error_code else None,
+                )
+            )
+
+    released_app_ids: set[str] | None = None
+    released_option_ids: set[str] | None = None
+    if gv2 is not None:
+        released_app_ids = set()
+        released_option_ids = set()
+        if not blocked_or_failed:
+            for rel in gv2.released_claims:
+                if rel.option_id is not None:
+                    released_option_ids.add(rel.option_id)
+                for ref in rel.provenance_refs:
+                    if ref.ref_type == "decision_rule":
+                        released_app_ids.add(ref.application_id)
+
+    legal_applications: list[LegalApplicationSummaryResponse] = []
+    if not blocked_or_failed:
+        for app in case_result.legal_applications:
+            if released_app_ids is not None and app.rule_id is not None:
+                if app.application_id not in released_app_ids:
+                    continue
+            legal_applications.append(
+                LegalApplicationSummaryResponse(
+                    application_id=app.application_id,
+                    issue_code=app.issue_code.value,
+                    rule_id=app.rule_id,
+                    rule_version=app.rule_version,
+                    outcome_code=app.outcome_code[:80],
+                    outcome_summary_vi=app.outcome_summary_vi[:600],
+                    conclusion_strength=app.conclusion_strength.value,
+                    assumptions=[a[:300] for a in app.assumptions[:8]],
+                    caveats=[c[:300] for c in app.caveats[:8]],
+                    facts_used=list(app.facts_used),
+                    evidence_chunk_ids=list(app.evidence_chunk_ids),
+                    calculator_call_ids=list(app.calculator_call_ids),
+                )
+            )
+
+    decision_options = (
+        []
+        if blocked_or_failed
+        else [
+            DecisionOptionSummaryResponse(
+                option_id=opt.option_id,
+                application_id=opt.application_id,
+                issue_code=opt.issue_code.value,
+                condition_vi=opt.condition_vi[:400],
+                possible_action_vi=opt.possible_action_vi[:400],
+                expected_effect_vi=opt.expected_effect_vi[:400],
+                risks_vi=[r[:300] for r in opt.risks_vi[:8]],
+                assumptions_vi=[a[:300] for a in opt.assumptions_vi[:8]],
+                next_checks_vi=[nc[:300] for nc in opt.next_checks_vi[:8]],
+                recommended_action_category=opt.recommended_action_category,
+            )
+            for opt in case_result.decision_options
+            if released_option_ids is None or opt.option_id in released_option_ids
+        ]
+    )
+
+    guardrail_claims: list[GuardrailClaimSummaryResponse] = []
+    guardrail_summary: GuardrailV2SummaryResponse | None = None
+    if gv2 is not None:
+        guardrail_claims = [
+            GuardrailClaimSummaryResponse(
+                claim_id=c.claim_id,
+                kind=c.kind.value,
+                status=c.status.value,
+                reason_codes=[rc.value for rc in c.reason_codes],
+                valid_ref_count=c.valid_ref_count,
+                total_ref_count=c.total_ref_count,
+            )
+            for c in gv2.claims
+        ]
+        guardrail_summary = GuardrailV2SummaryResponse(
+            status=gv2.status.value,
+            provenance_integrity_rate=gv2.provenance_integrity_rate,
+            released_provenance_integrity_rate=gv2.released_provenance_integrity_rate,
+            unsupported_application_claim_released=gv2.unsupported_application_claim_released,
+            released_claim_count=len(gv2.released_claims),
+            blocked_claim_count=len(gv2.blocked_claim_ids),
+            warnings=[w[:120] for w in gv2.warnings[:12]],
+            failed_closed=gv2.failed_closed,
+        )
+
+    telemetry_summary = (
+        CaseTelemetrySummaryResponse(
+            tool_count=case_result.telemetry.tool_count,
+            retrieval_call_count=case_result.telemetry.retrieval_call_count,
+            calculator_call_count=case_result.telemetry.calculator_call_count,
+            llm_call_count=case_result.telemetry.llm_call_count,
+            context_chars_used=case_result.telemetry.context_chars_used,
+        )
+        if case_result.telemetry is not None
+        else None
+    )
+    disclaimer_vi = (
+        DEFAULT_CASE_DISCLAIMER_VI
+        if gv2 is not None or legal_applications or decision_options
+        else None
+    )
+
     return CaseSummaryResponse(
         status=case_result.status.value,
         reason_code=case_result.reason_code[:80],
@@ -254,6 +438,13 @@ def case_summary_for(case_result: CaseAnalysisResult | None) -> CaseSummaryRespo
         planned_evidence=planned_evidence,
         planned_calculators=planned_calculators,
         scope_caveats=scope_caveats,
+        calculator_results=calculator_results,
+        legal_applications=legal_applications,
+        decision_options=decision_options,
+        guardrail_claims=guardrail_claims,
+        guardrail_summary=guardrail_summary,
+        telemetry=telemetry_summary,
+        disclaimer_vi=disclaimer_vi,
     )
 
 

@@ -1,6 +1,6 @@
 # Đặc tả Kỹ thuật Giai đoạn B (`v1.2` — Tuần 5–8): Evidence Plan, Decision Rules, Guardrail v2 & Options/What-if
 
-> **Trạng thái:** Tuần 5 (`EvidencePlan`, `CaseAnalysisPolicy`, `execute_batch`, `CaseEvidenceExecutor`), Tuần 6 (`DecisionRule`, `provenance`, `application`, `service` với 16 `REVIEWED_ACTIVE` rules, 0 LLM calls) và Tuần 7 (`guardrails/{claim_kinds,provenance,verifier_registry,decision_support}.py`, `decision_support/narrative.py`, `agent/case_guardrail_runner.py`, ADR `adr_guardrail_v2_provenance.md`) **IMPLEMENTED (offline)**; Tuần 8 (`Options/What-if`, UI & live v1.2 eval) đang ở trạng thái `PLANNED`.
+> **Trạng thái:** Tuần 5 (`EvidencePlan`, `CaseAnalysisPolicy`, `execute_batch`, `CaseEvidenceExecutor`), Tuần 6 (`DecisionRule`, `provenance`, `application`, `service` với 16 `REVIEWED_ACTIVE` rules, 0 LLM calls) và Tuần 7 (`guardrails/{claim_kinds,provenance,verifier_registry,decision_support}.py`, `decision_support/narrative.py`, `agent/case_guardrail_runner.py`, ADR `adr_guardrail_v2_provenance.md`) **IMPLEMENTED (offline)**; Tuần 8 (`options.py`, domain-only `what_if.py` không mở HTTP endpoint, nối runtime `api/dependencies.py`, `CaseAnalysisSections` 6 mục & `v1_2_release_notes.md`) + cập nhật `intake.py` `GeneratedCaseIntakeResult` quote-offset resolver đang ở trạng thái **`OFFLINE_AND_LIVE_PASS_HUMAN_PENDING`** (18/18 offline gates & 3/3 live CPU LLM gates `PASS` trên `gemini-3.1-flash-lite`; `100` dòng review packet trống + AI cross-check đã tạo — còn mở independent human review trước freeze `dataset_sha256`).
 > **Mục tiêu phát hành `v1.2`:** Biến nhánh `CASE_ANALYSIS` từ tiếp nhận/làm rõ thành **phân tích tình huống có bằng chứng, áp dụng quy tắc deterministic version-ready, kiểm chứng đa nguồn provenance (Guardrail v2), và sinh phương án/rủi ro/what-if có điều kiện**.
 
 ---
@@ -195,7 +195,7 @@ class ClaimKind(StrEnum):
 
 ---
 
-## 4. Tuần 8: Options / Risks / What-if + Release `v1.2`
+## 4. Tuần 8: Options / Risks / What-if + Release `v1.2` (`OFFLINE_AND_LIVE_PASS_HUMAN_PENDING`)
 
 ### 4.1 `decision_support/options.py`
 ```python
@@ -236,4 +236,4 @@ class WhatIfComparison(BaseModel):
   5. Phương án cân nhắc, rủi ro & `next_checks` (`DecisionOption`)
   6. Kiểm chứng Guardrail v2 theo từng `ClaimKind`
 - Disclaimer cố định nhắc rõ *không phải tư vấn pháp lý / phán quyết*.
-- Release `v1.2` bắt buộc báo cáo kèm p50/p95 CPU latency, `llm_calls/request` và `tool_calls/request` trên frozen set `evaluation/results/decision_support/v1_2/`.
+- Release `v1.2` đã ghi nhận benchmark CPU live opt-in tại `evaluation/results/decision_support/v1_2/v1_2_live_cpu_benchmark.json` (`gemini-3.1-flash-lite`, `8/8` turns, `p50=15893.099 ms`, `p95=49818.454 ms`, `max_llm_calls=2`, `max_tool_calls=4`) cùng `v1_2_release_verification.json` (**21/21** gates PASS); còn mở independent human review trên 100 dòng `v1_2_independent_review_packet.csv` trước khi freeze `dataset_sha256`.

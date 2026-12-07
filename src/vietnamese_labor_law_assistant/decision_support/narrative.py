@@ -14,6 +14,7 @@ from vietnamese_labor_law_assistant.decision_support.application import (
 )
 from vietnamese_labor_law_assistant.decision_support.issues import RefinedIssue
 from vietnamese_labor_law_assistant.decision_support.models import CaseFact
+from vietnamese_labor_law_assistant.decision_support.options import DecisionOption
 from vietnamese_labor_law_assistant.guardrails.claim_kinds import (
     ClaimConclusionStrength,
     ClaimKind,
@@ -153,6 +154,7 @@ def build_case_typed_claims(
     calculator_outputs: Sequence[CalculatorOutputRecord],
     retrieved_chunks: Sequence[RetrievedChunkRecord],
     rule_evaluation: CaseRuleEvaluationResult,
+    options: Sequence[DecisionOption] = (),
 ) -> CaseNarrativeDraft:
     """Project verified structured case outputs into TypedClaims with zero LLM calls."""
     del refined_issues
@@ -292,25 +294,69 @@ def build_case_typed_claims(
             )
         )
 
-    # 5. Bounded hedged RECOMMENDATION anchored to the primary DecisionRuleRef.
-    first_app = matched_apps[0]
-    assert first_app.rule_id is not None and first_app.rule_version is not None
-    claims.append(
-        TypedClaim(
-            claim_id="CLM-REC-001",
-            kind=ClaimKind.RECOMMENDATION,
-            text=(
-                "Bạn nên đối chiếu lại bản gốc hợp đồng lao động, chứng từ liên quan và cân nhắc "
-                "tham vấn luật sư hoặc cơ quan quản lý lao động trước khi thực hiện bước tiếp theo."
-            ),
-            provenance_refs=(
-                DecisionRuleRef(
-                    rule_id=first_app.rule_id,
-                    rule_version=first_app.rule_version,
-                    application_id=first_app.application_id,
-                ),
-            ),
-            action_category="VERIFY_CONTRACT",
+    # 5. OPTION claims anchored strictly to verified DecisionRuleRef + CanonicalLawRef.
+    matched_app_ids = {app.application_id for app in matched_apps}
+    eligible_options = [opt for opt in options if opt.application_id in matched_app_ids]
+    for idx, opt in enumerate(eligible_options[:4], start=1):
+        option_text = (
+            f"Phương án cân nhắc ({opt.option_id}): {opt.condition_vi} "
+            f"{opt.possible_action_vi} {opt.expected_effect_vi}"
+        )[:1200]
+        claims.append(
+            TypedClaim(
+                claim_id=f"CLM-OPT-{idx:03d}",
+                kind=ClaimKind.OPTION,
+                text=option_text,
+                provenance_refs=opt.evidence_refs,
+                option_id=opt.option_id,
+                has_condition=True,
+                has_risks=bool(opt.risks_vi),
+                has_assumptions=bool(opt.assumptions_vi),
+                parse_inline_references=False,
+            )
         )
-    )
+
+    # 6. Bounded hedged RECOMMENDATION claims anchored to verified rule/law provenance.
+    if eligible_options:
+        seen_rec_texts: set[str] = set()
+        rec_idx = 1
+        for opt in eligible_options:
+            if rec_idx > 3:
+                break
+            next_check = opt.next_checks_vi[0][:1200]
+            if next_check in seen_rec_texts:
+                continue
+            seen_rec_texts.add(next_check)
+            claims.append(
+                TypedClaim(
+                    claim_id=f"CLM-REC-{rec_idx:03d}",
+                    kind=ClaimKind.RECOMMENDATION,
+                    text=next_check,
+                    provenance_refs=opt.evidence_refs,
+                    action_category=opt.recommended_action_category,
+                )
+            )
+            rec_idx += 1
+    else:
+        first_app = matched_apps[0]
+        assert first_app.rule_id is not None and first_app.rule_version is not None
+        claims.append(
+            TypedClaim(
+                claim_id="CLM-REC-001",
+                kind=ClaimKind.RECOMMENDATION,
+                text=(
+                    "Bạn nên đối chiếu lại bản gốc hợp đồng lao động, chứng từ liên quan và cân "
+                    "nhắc tham vấn luật sư hoặc cơ quan quản lý lao động trước khi thực hiện bước "
+                    "tiếp theo."
+                ),
+                provenance_refs=(
+                    DecisionRuleRef(
+                        rule_id=first_app.rule_id,
+                        rule_version=first_app.rule_version,
+                        application_id=first_app.application_id,
+                    ),
+                ),
+                action_category="VERIFY_CONTRACT",
+            )
+        )
     return CaseNarrativeDraft(claims=tuple(claims), llm_call_count=0)

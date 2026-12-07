@@ -97,6 +97,84 @@ class PlannedEvidenceSummaryResponse(BaseModel):
     description_vi: str
 
 
+class CalculatorResultSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    call_id: str
+    tool_name: str
+    status: str
+    rule_id: str | None = None
+    values: dict[str, Any] = Field(default_factory=dict)
+    legal_basis_chunk_ids: list[str] = Field(default_factory=list)
+    error_code: str | None = None
+
+
+class LegalApplicationSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    application_id: str
+    issue_code: str
+    rule_id: str | None = None
+    rule_version: str | None = None
+    outcome_code: str
+    outcome_summary_vi: str
+    conclusion_strength: str
+    assumptions: list[str] = Field(default_factory=list)
+    caveats: list[str] = Field(default_factory=list)
+    facts_used: list[str] = Field(default_factory=list)
+    evidence_chunk_ids: list[str] = Field(default_factory=list)
+    calculator_call_ids: list[str] = Field(default_factory=list)
+
+
+class DecisionOptionSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    option_id: str
+    application_id: str
+    issue_code: str
+    condition_vi: str
+    possible_action_vi: str
+    expected_effect_vi: str
+    risks_vi: list[str] = Field(default_factory=list)
+    assumptions_vi: list[str] = Field(default_factory=list)
+    next_checks_vi: list[str] = Field(default_factory=list)
+    recommended_action_category: str
+
+
+class GuardrailClaimSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    claim_id: str
+    kind: str
+    status: str
+    reason_codes: list[str] = Field(default_factory=list)
+    valid_ref_count: int = Field(default=0, ge=0)
+    total_ref_count: int = Field(default=0, ge=0)
+
+
+class GuardrailV2SummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    provenance_integrity_rate: float | None = None
+    released_provenance_integrity_rate: float | None = None
+    unsupported_application_claim_released: int = Field(default=0, ge=0)
+    released_claim_count: int = Field(default=0, ge=0)
+    blocked_claim_count: int = Field(default=0, ge=0)
+    warnings: list[str] = Field(default_factory=list)
+    failed_closed: bool = False
+
+
+class CaseTelemetrySummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool_count: int = Field(default=0, ge=0)
+    retrieval_call_count: int = Field(default=0, ge=0)
+    calculator_call_count: int = Field(default=0, ge=0)
+    llm_call_count: int = Field(default=0, ge=0)
+    context_chars_used: int = Field(default=0, ge=0)
+
+
 class CaseSummaryResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -111,6 +189,13 @@ class CaseSummaryResponse(BaseModel):
     planned_evidence: list[PlannedEvidenceSummaryResponse] = Field(default_factory=list)
     planned_calculators: list[str] = Field(default_factory=list)
     scope_caveats: list[str] = Field(default_factory=list)
+    calculator_results: list[CalculatorResultSummaryResponse] = Field(default_factory=list)
+    legal_applications: list[LegalApplicationSummaryResponse] = Field(default_factory=list)
+    decision_options: list[DecisionOptionSummaryResponse] = Field(default_factory=list)
+    guardrail_claims: list[GuardrailClaimSummaryResponse] = Field(default_factory=list)
+    guardrail_summary: GuardrailV2SummaryResponse | None = None
+    telemetry: CaseTelemetrySummaryResponse | None = None
+    disclaimer_vi: str | None = None
 
 
 class ChatResponse(BaseModel):

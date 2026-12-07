@@ -267,11 +267,15 @@ def create_app(
         )
         request_mode_value = request_mode_literal
         case_summary = case_summary_for(assistant_result.case_analysis)
-        pipeline_version = (
-            "v1.1-case-intake-clarification"
-            if request_mode_value == "CASE_ANALYSIS"
-            else "week11-agent-guardrail"
-        )
+        if (
+            assistant_result.case_analysis is not None
+            and assistant_result.case_analysis.guardrail_v2_result is not None
+        ):
+            pipeline_version = "v1.2-case-decision-support"
+        elif request_mode_value == "CASE_ANALYSIS":
+            pipeline_version = "v1.1-case-intake-clarification"
+        else:
+            pipeline_version = "week11-agent-guardrail"
         metadata = {
             "router_decision": result.router_decision,
             "planned_tools": [item.value for item in result.planned_tools],

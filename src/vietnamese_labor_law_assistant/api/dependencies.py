@@ -5,7 +5,16 @@ from __future__ import annotations
 from functools import lru_cache
 
 from vietnamese_labor_law_assistant.agent.assistant_service import AssistantService
+from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
+    BundleCaseRuleRunner,
+    CaseEvidenceExecutor,
+)
 from vietnamese_labor_law_assistant.agent.case_graph import CaseGraph
+from vietnamese_labor_law_assistant.agent.case_guardrail_runner import BundleCaseGuardrailRunner
+from vietnamese_labor_law_assistant.agent.mcp_gateways import (
+    CalculatorMcpGateway,
+    RetrievalMcpGateway,
+)
 from vietnamese_labor_law_assistant.agent.mode_routing import (
     OpenAIStructuredRequestModeRouter,
     OuterRequestModeRouter,
@@ -15,12 +24,19 @@ from vietnamese_labor_law_assistant.common.settings import get_settings
 from vietnamese_labor_law_assistant.decision_support.intake import (
     OpenAIStructuredCaseIntakeExtractor,
 )
+from vietnamese_labor_law_assistant.decision_support.policies import CaseAnalysisPolicy
+from vietnamese_labor_law_assistant.decision_support.service import DecisionSupportRuleService
 from vietnamese_labor_law_assistant.generation.llm import OpenAICompatibleLegalAnswerGenerator
 from vietnamese_labor_law_assistant.generation.service import RagService
+from vietnamese_labor_law_assistant.guardrails.decision_support import (
+    DecisionSupportGuardrailService,
+)
 from vietnamese_labor_law_assistant.guardrails.judge import OpenAIStructuredClaimJudge
 from vietnamese_labor_law_assistant.guardrails.service import CitationGuardrailService
 from vietnamese_labor_law_assistant.guardrails.similarity import GuardrailSemanticScorer
 from vietnamese_labor_law_assistant.guardrails.source_registry import CanonicalSourceRegistry
+from vietnamese_labor_law_assistant.mcp_clients.legal_calculator import LegalCalculatorMcpClient
+from vietnamese_labor_law_assistant.mcp_clients.legal_retrieval import LegalRetrievalMcpClient
 from vietnamese_labor_law_assistant.retrieval import factory as retrieval_factory
 from vietnamese_labor_law_assistant.retrieval.embeddings import BgeM3EmbeddingProvider
 
@@ -84,15 +100,41 @@ def get_agent_service() -> AgentService:
 @lru_cache(maxsize=1)
 def get_assistant_service() -> AssistantService:
     settings = get_settings()
+    guardrail_service = get_guardrail_service()
+    case_policy = CaseAnalysisPolicy(
+        max_input_length=settings.agent_max_input_length,
+        tool_timeout_seconds=settings.agent_tool_timeout_seconds,
+        workflow_timeout_seconds=settings.agent_workflow_timeout_seconds,
+    )
+    evidence_executor = CaseEvidenceExecutor(
+        RetrievalMcpGateway(
+            LegalRetrievalMcpClient(timeout_seconds=case_policy.tool_timeout_seconds)
+        ),
+        CalculatorMcpGateway(
+            LegalCalculatorMcpClient(timeout_seconds=case_policy.tool_timeout_seconds)
+        ),
+        policy=case_policy,
+    )
+    rule_runner = BundleCaseRuleRunner(
+        DecisionSupportRuleService(canonical_registry=guardrail_service.registry)
+    )
+    guardrail_runner = BundleCaseGuardrailRunner(
+        guardrail_service=DecisionSupportGuardrailService(guardrail_service),
+        canonical_registry=guardrail_service.registry,
+    )
     return AssistantService(
         OuterRequestModeRouter(OpenAIStructuredRequestModeRouter(settings)),
         get_agent_service(),
         CaseGraph(
             extractor=OpenAIStructuredCaseIntakeExtractor(settings),
+            policy=case_policy,
+            evidence_executor=evidence_executor,
+            rule_runner=rule_runner,
+            guardrail_runner=guardrail_runner,
             workflow_timeout_seconds=settings.agent_workflow_timeout_seconds,
             max_input_length=settings.agent_max_input_length,
         ),
-        lambda: get_guardrail_service().verify([], [], out_of_scope_refusal=True),
+        lambda: guardrail_service.verify([], [], out_of_scope_refusal=True),
     )
 
 

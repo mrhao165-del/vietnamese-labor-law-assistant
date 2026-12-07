@@ -1,0 +1,124 @@
+{
+  "release": "v1_2",
+  "week": 8,
+  "week8_readiness": "OFFLINE_GATES_PASS_LIVE_PENDING",
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "6891d0935aff0fc09183a0b2654d8197d8e5baa3",
+  "offline_checks_passed": true,
+  "offline_failures": [],
+  "safety_self_checks": {
+    "passed": true,
+    "covers_all_16_rules": true,
+    "no_overclaim_in_templates": true,
+    "rejected_unknown_key": true,
+    "zero_hidden_and_immutable": true
+  },
+  "dataset_summary": {
+    "dataset_path": "data/evaluation/decision_support/v1_2/week8_options_whatif_cases.jsonl",
+    "case_count": 28,
+    "frozen_final": false,
+    "mismatched_case_ids": []
+  },
+  "options_whatif_metrics": {
+    "case_count": 28,
+    "exact_case_match_count": 28,
+    "case_exact_match_rate": 1.0,
+    "application_claim_count": 16,
+    "application_supported_count": 16,
+    "application_support_rate": 1.0,
+    "draft_unsupported_application_count": 0,
+    "unsupported_application_rate": 0.0,
+    "released_unsupported_application_count": 0,
+    "released_unsupported_application_rate": 0.0,
+    "option_claim_count": 18,
+    "option_supported_count": 18,
+    "option_support_rate": 1.0,
+    "recommendation_claim_count": 18,
+    "recommendation_supported_count": 18,
+    "recommendation_support_rate": 1.0,
+    "evaluated_clean_claim_count": 119,
+    "overclaim_violation_count": 0,
+    "overclaim_rate": 0.0,
+    "what_if_case_count": 8,
+    "what_if_hidden_assumption_count": 0,
+    "base_immutability_violations": 0,
+    "adversarial_overclaim_total": 2,
+    "adversarial_overclaim_detected": 2,
+    "adversarial_overclaim_detection_rate": 1.0,
+    "covered_rule_ids": [
+      "DS_ART20_1_A_INDEFINITE",
+      "DS_ART20_1_B_FIXED_AT_LIMIT",
+      "DS_ART20_1_B_FIXED_EXCEEDS_LIMIT",
+      "DS_ART20_1_B_FIXED_WITHIN_LIMIT",
+      "DS_ART35_1_A_INDEFINITE_NOTICE_45D",
+      "DS_ART35_1_B_FIXED_12_36_NOTICE_30D",
+      "DS_ART35_1_C_FIXED_UNDER_12_NOTICE_3WD",
+      "DS_ART35_1_D_SPECIAL_OCCUPATION_EXTERNAL",
+      "DS_ART35_2_A_WORK_OR_LOCATION_NOT_AS_AGREED",
+      "DS_ART35_2_B_UNPAID_WAGES_FORCE_MAJEURE_EXCEPTION",
+      "DS_ART35_2_B_UNPAID_WAGES_NO_FORCE_MAJEURE",
+      "DS_ART35_2_C_MISTREATMENT_OR_FORCED_LABOR",
+      "DS_ART35_2_DD_PREGNANT_MEDICAL",
+      "DS_ART35_2_D_WORKPLACE_SEXUAL_HARASSMENT",
+      "DS_ART35_2_E_RETIREMENT_AGE",
+      "DS_ART35_2_G_DISHONEST_INFORMATION"
+    ],
+    "active_rule_coverage_rate": 1.0
+  },
+  "threshold_gate_status": {
+    "application_support_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "unsupported_application_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "<=",
+        "value": 0.02,
+        "status": "LOCKED"
+      }
+    },
+    "option_support_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "recommendation_support_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "overclaim_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "<=",
+        "value": 0.02,
+        "status": "LOCKED"
+      }
+    },
+    "what_if_hidden_assumption_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    }
+  }
+}

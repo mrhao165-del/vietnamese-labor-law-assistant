@@ -21,7 +21,7 @@ The installable code is isolated under `src/`, so imports exercised in tests and
 | `src/vietnamese_labor_law_assistant/mcp_clients/` | Reusable protocol clients for project-owned MCP servers. |
 | `src/vietnamese_labor_law_assistant/agent/` | Finite LangGraph orchestration, policies, typed state, safe errors, traces, and MCP client gateways. |
 | `src/vietnamese_labor_law_assistant/guardrails/` | Week 10 typed citations, canonical source registry, grounding, optional structured judge, aggregation, and fail-closed policy. |
-| `src/vietnamese_labor_law_assistant/decision_support/` | Week 2–6 case-intake vocabulary, issue registry, missing-fact/clarification/refinement contracts, `CaseAnalysisPolicy`, deterministic `EvidencePlan`, and zero-LLM version-ready `DecisionRule` / provenance / application core. |
+| `src/vietnamese_labor_law_assistant/decision_support/` | Week 2–8 case-intake vocabulary, issue registry, missing-fact/clarification/refinement contracts, `CaseAnalysisPolicy`, deterministic `EvidencePlan`, zero-LLM version-ready `DecisionRule` / provenance / application core, zero-LLM `narrative.py`, conditional `DecisionOption` builder (`options.py`), and domain-only Controlled What-If comparison (`what_if.py`). |
 | `apps/` | Historical adapter convention; this directory is not present in the current tree. The implemented frontend is `frontend/`. |
 | `scripts/` | Thin operational CLIs: parse arguments, invoke the package, write artefacts, return an exit code. |
 | `tests/` | Tests mirroring production areas: `unit`, `integration`, and `end_to_end`. |
@@ -70,7 +70,7 @@ common   evaluation    common
 
 `api` is an HTTP adapter and wires services; it must not duplicate retrieval or generation algorithms. `generation` may consume retrieval contracts. `retrieval` may consume ingestion data contracts. `evaluation` may use package contracts and metrics, but benchmark artefacts remain outside the package. `common` stays small and cannot become a catch-all dependency sink.
 
-## v1.1–v1.2 decision-support boundary (Weeks 1–7 as built)
+## v1.1–v1.2 decision-support boundary (Weeks 1–8 as built)
 
 The frozen v1.0 direct path remains `AgentService -> finite LangGraph -> existing MCP capabilities
 -> guardrail`. The chat API uses the v1.1 additive outer `AssistantService` and `RequestMode`:
@@ -78,24 +78,14 @@ The frozen v1.0 direct path remains `AgentService -> finite LangGraph -> existin
 `CASE_ANALYSIS` runs the finite acyclic `CaseGraph` (`normalize_input -> case_intake ->
 detect_missing_facts -> {build_clarification | refine_issues -> evidence_request_skeleton ->
 optional execute_evidence_plan -> optional apply_case_rules -> optional verify_case_claims}`), while
-parameterless `CaseGraph()` still fails closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support`
-bounded domain capability contains Case Intake (`enums.py`, `models.py`, `protocols.py`,
-`intake.py`), `issue_registry.py`, `missing_facts.py`, `clarification.py`, `issues.py`
-(`RefinedIssue`, `EvidenceRequestSkeleton`), `issue_refinement.py`, `policies.py`
-(`CaseAnalysisPolicy`), `evidence_plan.py`, Week-6 deterministic rule engine (`rules.py`,
-`provenance.py`, `application.py`, `service.py`), and Week-7 zero-LLM claim builder
-(`narrative.py`), while `guardrails/` adds acyclic Week-7 Guardrail v2 (`claim_kinds.py`,
-`provenance.py`, `verifier_registry.py`, `decision_support.py`) wrapping the untouched Week-10
-`CitationGuardrailService` (`0.35 / 0.75`), alongside `evaluation/case_intake.py`,
-`evaluation/case_missing_facts.py`, `evaluation/case_refined_issues.py`,
-`evaluation/case_evidence_plan.py`, `evaluation/case_decision_rules.py`, and
-`evaluation/case_guardrail_v2.py`. `agent/case_evidence_executor.py` (`execute_batch()`,
-`BundleCaseRuleRunner`) and `agent/case_guardrail_runner.py` (`BundleCaseGuardrailRunner`) adapt MCP
-batch calls and collected evidence into rule/guardrail verification, while `api/dependencies.py` keeps
-`evidence_executor=None`, `rule_runner=None`, and `guardrail_runner=None` pending Week 8
-Options/UI. `api/` maps additive optional `request_mode` and `case_summary` fields without changing
-any v1.0 `DIRECT_QA` contract; it still releases no `DecisionOption`/what-if, case memory, or
-document analysis.
+parameterless `CaseGraph()` still fails closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support` bounded domain capability contains Case Intake (`enums.py`, `models.py`, `protocols.py`, `intake.py` with provider-facing `GeneratedCaseIntakeResult` + deterministic quote-anchored Unicode offset resolution), `issue_registry.py`, `missing_facts.py`, `clarification.py`, `issues.py` (`RefinedIssue`, `EvidenceRequestSkeleton`), `issue_refinement.py`, `policies.py` (`CaseAnalysisPolicy`), `evidence_plan.py`, Week-6 deterministic rule engine (`rules.py`, `provenance.py`, `application.py`, `service.py`), zero-LLM claim builder (`narrative.py`), Week-8 conditional option builder (`options.py`), and domain-only Controlled What-If comparison (`what_if.py`, no dedicated HTTP endpoint), while `guardrails/` adds acyclic Week-7/8 Guardrail v2 (`claim_kinds.py`, `provenance.py`, `verifier_registry.py`, `decision_support.py`) wrapping the untouched Week-10 `CitationGuardrailService` (`0.35 / 0.75`), alongside `evaluation/case_intake.py`, `evaluation/case_missing_facts.py`, `evaluation/case_refined_issues.py`, `evaluation/case_evidence_plan.py`, `evaluation/case_decision_rules.py`, `evaluation/case_guardrail_v2.py`, `evaluation/case_options_whatif.py`, and `evaluation/v1_2_review_packets.py` (generating the 100-row blank `v1_2_independent_review_packet.csv` + separate `v1_2_ai_pre_review_packet.csv` + `metadata.json` under `data/evaluation/decision_support/v1_2/`, orchestrated with `scripts/generate_v1_2_review_packets.py` and opt-in `scripts/benchmark_v1_2_live_case_analysis.py`).
+`agent/case_evidence_executor.py` (`execute_batch()`, `BundleCaseRuleRunner`) and
+`agent/case_guardrail_runner.py` (`BundleCaseGuardrailRunner`) adapt MCP batch calls, rules,
+options, and collected evidence into Guardrail v2 verification, wired at runtime in
+`api/dependencies.py:get_assistant_service()`. `api/` maps additive optional `request_mode` and
+`case_summary` fields with zero-leakage filtering by released claims without changing any v1.0
+`DIRECT_QA` contract; case memory (`v1.3`), legal timeline (`v1.3`), document analysis (`v1.3`),
+and temporal corpus (`v2.0`) remain planned.
 
 `AgentIntent` remains a direct-QA tool-plan contract and `WorkflowStatus` remains an execution
 status; `CLARIFICATION_REQUIRED` is not a request mode. No decision-support MCP server is planned

@@ -1271,6 +1271,8 @@ class OptionClaimVerifier:
         issues: list[ProvenanceValidationIssue] = []
         invalid_indices: set[int] = set(dup_indices)
         has_link = False
+        matched_rule_ids: set[str] = set()
+        matched_chunk_ids: set[str] = set()
 
         for idx, ref in enumerate(claim.provenance_refs):
             if idx in dup_indices:
@@ -1283,6 +1285,7 @@ class OptionClaimVerifier:
                     issues.append(issue)
                 else:
                     has_link = True
+                    matched_rule_ids.add(ref.rule_id)
             elif isinstance(ref, CanonicalLawRef):
                 err, issue, _ = _validate_canonical_law_ref(
                     claim.claim_id, idx, ref, self.registry, evidence_by_chunk
@@ -1293,6 +1296,7 @@ class OptionClaimVerifier:
                     issues.append(issue)
                 else:
                     has_link = True
+                    matched_chunk_ids.add(ref.chunk_id)
             else:
                 _record_domain_error(
                     claim.claim_id,
@@ -1314,6 +1318,16 @@ class OptionClaimVerifier:
         if claim.option_id is not None and option is None:
             hard_reasons.append(GuardrailV2ReasonCode.OPTION_NOT_FOUND)
         else:
+            if option is not None:
+                linked_rules = set(option.linked_rule_ids)
+                if linked_rules and (
+                    not linked_rules.issubset(matched_rule_ids)
+                    or bool(matched_rule_ids - linked_rules)
+                ):
+                    hard_reasons.append(GuardrailV2ReasonCode.APPLICATION_RULE_MISMATCH)
+                linked_chunks = set(option.linked_chunk_ids)
+                if linked_chunks and not linked_chunks.issubset(matched_chunk_ids):
+                    hard_reasons.append(GuardrailV2ReasonCode.APPLICATION_MISSING_REQUIRED_LAW_REFS)
             has_cond = (
                 bool(option.condition_vi.strip())
                 if option is not None

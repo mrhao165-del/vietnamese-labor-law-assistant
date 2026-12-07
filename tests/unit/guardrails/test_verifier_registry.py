@@ -918,3 +918,137 @@ def test_pass2_hardening_date_numeric_doc_bypass_and_branch_coverage() -> None:
         GuardrailV2ReasonCode.DUPLICATE_PROVENANCE_REF,
         GuardrailV2ReasonCode.FACT_NOT_FOUND,
     }.issubset(rec_bad.reason_codes)
+
+
+def test_option_claim_verifier_enforces_linked_rule_and_chunk_refs() -> None:
+    from vietnamese_labor_law_assistant.decision_support.issue_registry import (
+        SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,
+        SOURCE_CHUNK_ARTICLE_35_CLAUSE_1,
+    )
+
+    registry = CanonicalSourceRegistry(CANONICAL_PATH)
+    ch_35_1 = registry.get(SOURCE_CHUNK_ARTICLE_35_CLAUSE_1)
+    ch_20_1 = registry.get(SOURCE_CHUNK_ARTICLE_20_CLAUSE_1)
+    assert ch_35_1 is not None and ch_20_1 is not None
+
+    verifier_registry = default_verifier_registry(CitationGuardrailService(registry))
+    law_35_1 = CanonicalLawRef(
+        chunk_id=ch_35_1.chunk_id,
+        article_number=ch_35_1.article_number,
+        clause_number=ch_35_1.clause_number,
+        point_label=ch_35_1.point_label,
+        content_sha256=ch_35_1.content_sha256,
+    )
+    law_20_1 = CanonicalLawRef(
+        chunk_id=ch_20_1.chunk_id,
+        article_number=ch_20_1.article_number,
+        clause_number=ch_20_1.clause_number,
+        point_label=ch_20_1.point_label,
+        content_sha256=ch_20_1.content_sha256,
+    )
+    app_35 = LegalApplicationRecord(
+        application_id="APP-001",
+        issue_code="EMPLOYEE_UNILATERAL_TERMINATION",
+        rule_id="DS_ART35_1_A_INDEFINITE_NOTICE_45D",
+        rule_version="1.0.0",
+        facts_used=(),
+        calculator_call_ids=(),
+        outcome_code="NOTICE_REQUIRED_45_CALENDAR_DAYS",
+        outcome_summary_vi="Báo trước ít nhất 45 ngày theo khoản 1 Điều 35.",
+        conclusion_strength=ClaimConclusionStrength.CONDITIONAL_SUPPORTED,
+        legal_basis_chunk_ids=(ch_35_1.chunk_id,),
+    )
+    app_20 = LegalApplicationRecord(
+        application_id="APP-002",
+        issue_code="CONTRACT_TERM",
+        rule_id="DS_ART20_1_A_INDEFINITE",
+        rule_version="1.0.0",
+        facts_used=(),
+        calculator_call_ids=(),
+        outcome_code="INDEFINITE_CONTRACT_VALID",
+        outcome_summary_vi="Hợp đồng không xác định thời hạn theo khoản 1 Điều 20.",
+        conclusion_strength=ClaimConclusionStrength.CONDITIONAL_SUPPORTED,
+        legal_basis_chunk_ids=(ch_20_1.chunk_id,),
+    )
+    rule_ref_35 = DecisionRuleRef(
+        rule_id="DS_ART35_1_A_INDEFINITE_NOTICE_45D",
+        rule_version="1.0.0",
+        application_id="APP-001",
+    )
+    rule_ref_20 = DecisionRuleRef(
+        rule_id="DS_ART20_1_A_INDEFINITE",
+        rule_version="1.0.0",
+        application_id="APP-002",
+    )
+    opt_rec = DecisionOptionRecord(
+        option_id="OPT-001",
+        condition_vi="Nếu hợp đồng không xác định thời hạn",
+        risks_vi=("Rủi ro thiếu bằng chứng gửi thông báo",),
+        assumptions_vi=("Tình tiết chưa được xác minh",),
+        next_checks_vi=("Đối chiếu hợp đồng",),
+        linked_rule_ids=("DS_ART35_1_A_INDEFINITE_NOTICE_45D",),
+        linked_chunk_ids=(ch_35_1.chunk_id,),
+    )
+    ctx = GuardrailV2Context(
+        legal_applications=(app_35, app_20),
+        decision_options=(opt_rec,),
+        evidence_contexts=(
+            _ev_for(registry, ch_35_1.chunk_id),
+            _ev_for(registry, ch_20_1.chunk_id),
+        ),
+    )
+
+    ok_res = verifier_registry.verify_claim(
+        TypedClaim(
+            claim_id="OPT-MATCH-OK",
+            kind=ClaimKind.OPTION,
+            option_id="OPT-001",
+            text="Nếu hợp đồng không xác định thời hạn, cần báo trước 45 ngày.",
+            provenance_refs=(rule_ref_35, law_35_1),
+            parse_inline_references=False,
+        ),
+        ctx,
+    )
+    assert ok_res.status is VerificationStatus.SUPPORTED
+
+    wrong_rule = verifier_registry.verify_claim(
+        TypedClaim(
+            claim_id="OPT-WRONG-RULE",
+            kind=ClaimKind.OPTION,
+            option_id="OPT-001",
+            text="Phương án liên kết nhầm quy tắc.",
+            provenance_refs=(rule_ref_20, law_35_1),
+            parse_inline_references=False,
+        ),
+        ctx,
+    )
+    assert wrong_rule.status is VerificationStatus.UNSUPPORTED
+    assert GuardrailV2ReasonCode.APPLICATION_RULE_MISMATCH in wrong_rule.reason_codes
+
+    missing_chunk = verifier_registry.verify_claim(
+        TypedClaim(
+            claim_id="OPT-MISS-CHUNK",
+            kind=ClaimKind.OPTION,
+            option_id="OPT-001",
+            text="Phương án thiếu chunk bắt buộc của option.",
+            provenance_refs=(rule_ref_35, law_20_1),
+            parse_inline_references=False,
+        ),
+        ctx,
+    )
+    assert missing_chunk.status is VerificationStatus.UNSUPPORTED
+    assert GuardrailV2ReasonCode.APPLICATION_MISSING_REQUIRED_LAW_REFS in missing_chunk.reason_codes
+
+    unknown_opt = verifier_registry.verify_claim(
+        TypedClaim(
+            claim_id="OPT-NOT-FOUND",
+            kind=ClaimKind.OPTION,
+            option_id="OPT-999",
+            text="Phương án không tồn tại trong context.",
+            provenance_refs=(rule_ref_35, law_35_1),
+            parse_inline_references=False,
+        ),
+        ctx,
+    )
+    assert unknown_opt.status is VerificationStatus.UNSUPPORTED
+    assert GuardrailV2ReasonCode.OPTION_NOT_FOUND in unknown_opt.reason_codes

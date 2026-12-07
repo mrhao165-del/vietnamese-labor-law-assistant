@@ -1,0 +1,92 @@
+{
+  "dataset_id": "v1_2_decision_support_draft",
+  "dataset_version": "v1_2_draft",
+  "purpose": "Weeks 5-8 unfrozen evaluation cases covering EvidencePlan, DecisionRules, Guardrail v2, DecisionOptions, and Controlled What-If awaiting independent human review.",
+  "frozen_final": false,
+  "human_validated": false,
+  "review_status": "AI_PRE_REVIEWED_PENDING_INDEPENDENT_HUMAN_REVIEW",
+  "dataset_sha256": null,
+  "draft_bundle_sha256": "93628c66fd0349b2c9b44933993d8df7357e8074fe28f6f75aaed6381b8e1c37",
+  "total_case_count": 100,
+  "datasets": [
+    {
+      "week": 5,
+      "filename": "week5_evidence_plan_cases.jsonl",
+      "case_count": 12,
+      "frozen_final": false,
+      "sha256": "7c8dc77e1c839d363cf479045efc5dc70a868932ffc18b9c06b50fa730a5e3bf"
+    },
+    {
+      "week": 6,
+      "filename": "week6_decision_rules_cases.jsonl",
+      "case_count": 24,
+      "frozen_final": false,
+      "sha256": "f31568f588684a3a5808a8f7eed0ac0f22c0000a5777d4a8f2254608bbe23ad9"
+    },
+    {
+      "week": 7,
+      "filename": "week7_guardrail_v2_cases.jsonl",
+      "case_count": 36,
+      "frozen_final": false,
+      "sha256": "6d253f8d093fa8d5154fc050f28a42d5ddd3b11c0e7116d4d8d599c9cad01ac4"
+    },
+    {
+      "week": 8,
+      "filename": "week8_options_whatif_cases.jsonl",
+      "case_count": 28,
+      "frozen_final": false,
+      "sha256": "b23c5d14ff8384d4348218da2dc75f2b3d7c3c6b6dca82da6e8b5d9580cee41c"
+    }
+  ],
+  "independent_review_packet_path": "data/evaluation/decision_support/v1_2/v1_2_independent_review_packet.csv",
+  "independent_review_packet_sha256": "01e8f7be9ea380b235531140020e1a142e8f33504074197c3dfb91fdbcf53ca5",
+  "ai_pre_review_packet_path": "data/evaluation/decision_support/v1_2/v1_2_ai_pre_review_packet.csv",
+  "ai_pre_review_packet_sha256": "31e937684d184e56b935a2e5a6d4fb66d0db49a8e6ac513c1044937f62644a26",
+  "source_chunks_sha256": "62d4f98ba376260231663c779824651f60b82c0f968244ace95e478d20dbbcd3",
+  "ai_pre_review_summary": {
+    "total_cases": 100,
+    "passed_cases": 80,
+    "adversarial_negative_cases": 20,
+    "flagged_cases": 0,
+    "non_adversarial_errors": [],
+    "independent_human_validated_cases": 0,
+    "note": "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; all 100 official independent human review rows remain blank pending external review."
+  },
+  "record_requirements": [
+    "Week 5: EvidencePlan dedup, calculator-first order, tight budget, and adversarial blocking",
+    "Week 6: all 16 REVIEWED_ACTIVE Article 20/35 rules, zero-LLM application, and v2.0 compatibility",
+    "Week 7: all 6 ClaimKinds, 5 ProvenanceRef trust domains, and zero unsupported APPLICATION leaks",
+    "Week 8: 16/16 option rule templates, Controlled What-If isolation, overclaim blocking"
+  ],
+  "live_evaluation": {
+    "status": "COMPLETED",
+    "mode": "LIVE_OPT_IN",
+    "model": "gemini-3.1-flash-lite",
+    "recorded_at_utc": "2026-12-07T06:52:56Z",
+    "sample_count": 8,
+    "failed_turn_count": 0,
+    "overall_case_analysis": {
+      "turn_count": 8,
+      "succeeded_count": 8,
+      "p50_ms": 15893.099,
+      "p95_ms": 49818.454,
+      "min_ms": 5097.568,
+      "max_ms": 49818.454,
+      "max_llm_calls_per_case_turn": 2,
+      "max_sdk_llm_calls_including_retries": 2,
+      "max_tool_calls_per_case_turn": 4
+    },
+    "full_pipeline_only": {
+      "turn_count": 6,
+      "succeeded_count": 6,
+      "p50_ms": 15893.099,
+      "p95_ms": 21038.794,
+      "min_ms": 13196.621,
+      "max_ms": 21038.794,
+      "max_llm_calls_per_case_turn": 2,
+      "max_sdk_llm_calls_including_retries": 2,
+      "max_tool_calls_per_case_turn": 4
+    },
+    "artifact_path": "evaluation/results/decision_support/v1_2/v1_2_live_cpu_benchmark.json"
+  }
+}

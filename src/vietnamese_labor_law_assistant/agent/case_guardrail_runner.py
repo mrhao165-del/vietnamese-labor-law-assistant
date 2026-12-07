@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
 
@@ -21,6 +22,11 @@ from vietnamese_labor_law_assistant.decision_support.narrative import (
     CaseNarrativeGenerator,
     RetrievedChunkRecord,
     build_case_typed_claims,
+)
+from vietnamese_labor_law_assistant.decision_support.options import (
+    DecisionOption,
+    build_decision_options,
+    to_decision_option_records,
 )
 from vietnamese_labor_law_assistant.guardrails.claim_kinds import ClaimConclusionStrength
 from vietnamese_labor_law_assistant.guardrails.decision_support import (
@@ -50,6 +56,7 @@ class CaseGuardrailRunOutcome(_StrictRunnerModel):
 
     draft: CaseNarrativeDraft
     verification: GuardrailV2Result
+    decision_options: tuple[DecisionOption, ...] = ()
 
 
 def _build_default_service(
@@ -273,14 +280,28 @@ class BundleCaseGuardrailRunner:
             evidence_bundle, self.canonical_registry
         )
 
+        decision_options = build_decision_options(rule_evaluation, facts=intake.facts)
         if self.narrative_generator is not None:
-            draft = self.narrative_generator.generate(
-                facts=intake.facts,
-                refined_issues=refined_issues,
-                calculator_outputs=calc_outputs,
-                retrieved_chunks=retrieved_chunks,
-                rule_evaluation=rule_evaluation,
-            )
+            sig = inspect.signature(self.narrative_generator.generate)
+            if "options" in sig.parameters or any(
+                param.kind is inspect.Parameter.VAR_KEYWORD for param in sig.parameters.values()
+            ):
+                draft = cast(Any, self.narrative_generator).generate(
+                    facts=intake.facts,
+                    refined_issues=refined_issues,
+                    calculator_outputs=calc_outputs,
+                    retrieved_chunks=retrieved_chunks,
+                    rule_evaluation=rule_evaluation,
+                    options=decision_options,
+                )
+            else:
+                draft = self.narrative_generator.generate(
+                    facts=intake.facts,
+                    refined_issues=refined_issues,
+                    calculator_outputs=calc_outputs,
+                    retrieved_chunks=retrieved_chunks,
+                    rule_evaluation=rule_evaluation,
+                )
         else:
             draft = build_case_typed_claims(
                 facts=intake.facts,
@@ -288,6 +309,7 @@ class BundleCaseGuardrailRunner:
                 calculator_outputs=calc_outputs,
                 retrieved_chunks=retrieved_chunks,
                 rule_evaluation=rule_evaluation,
+                options=decision_options,
             )
 
         fact_records = tuple(
@@ -335,6 +357,7 @@ class BundleCaseGuardrailRunner:
             facts=fact_records,
             calculator_calls=calc_records,
             legal_applications=app_records,
+            decision_options=to_decision_option_records(decision_options),
             evidence_contexts=evidence_contexts,
             source_texts_by_ref=source_texts,
         )
@@ -343,4 +366,8 @@ class BundleCaseGuardrailRunner:
             v2_context,
             policy=self.policy,
         )
-        return CaseGuardrailRunOutcome(draft=draft, verification=verification)
+        return CaseGuardrailRunOutcome(
+            draft=draft,
+            verification=verification,
+            decision_options=decision_options,
+        )

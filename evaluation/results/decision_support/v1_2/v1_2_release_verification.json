@@ -1,0 +1,253 @@
+{
+  "release": "v1_2",
+  "release_readiness": "OFFLINE_AND_LIVE_GATES_PASS_HUMAN_REVIEW_PENDING",
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "6891d0935aff0fc09183a0b2654d8197d8e5baa3",
+  "dataset_sha256_frozen": null,
+  "offline_gates_passed_count": 18,
+  "offline_gates_total": 18,
+  "offline_checks_passed": true,
+  "offline_failures": [],
+  "live_eval_status": "LIVE_PASS",
+  "live_gates_passed_count": 3,
+  "live_gates_failed_count": 0,
+  "live_gates_not_run_count": 0,
+  "live_gates_total": 3,
+  "live_checks_passed": true,
+  "live_failures": [],
+  "source_reports": {
+    "week5": "evaluation/results/decision_support/v1_2/week5_evidence_plan_verification.json",
+    "week5_benchmark": "evaluation/results/decision_support/v1_2/week5_mcp_session_reuse_benchmark.json",
+    "week6": "evaluation/results/decision_support/v1_2/week6_decision_rules_verification.json",
+    "week7": "evaluation/results/decision_support/v1_2/week7_guardrail_v2_verification.json",
+    "week8": "evaluation/results/decision_support/v1_2/week8_options_whatif_verification.json",
+    "week8_live_benchmark": "evaluation/results/decision_support/v1_2/v1_2_live_cpu_benchmark.json"
+  },
+  "threshold_gate_status": {
+    "unauthorized_tool_request_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 5
+    },
+    "direct_qa_budget_unchanged": {
+      "status": "PASS",
+      "actual": 3,
+      "threshold": {
+        "op": "==",
+        "value": 3,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 5
+    },
+    "evidence_plan_validity_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 5
+    },
+    "evidence_recall_at_budget": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 5
+    },
+    "active_rules_with_provenance_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 6
+    },
+    "llm_calls_in_rule_application": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 6
+    },
+    "rule_matrix_unit_pass_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 6
+    },
+    "unsupported_application_claim_released": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 7
+    },
+    "provenance_integrity_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 7
+    },
+    "guardrail_v2_claim_status_accuracy": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 7
+    },
+    "guardrail_v2_false_supported_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "==",
+        "value": 0.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 7
+    },
+    "application_support_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 8
+    },
+    "unsupported_application_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "<=",
+        "value": 0.02,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 8
+    },
+    "option_support_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 8
+    },
+    "recommendation_support_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 8
+    },
+    "overclaim_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "<=",
+        "value": 0.02,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 8
+    },
+    "what_if_hidden_assumption_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 8
+    },
+    "case_analysis_cpu_p50_latency_ms": {
+      "status": "PASS",
+      "actual": 15893.099,
+      "full_pipeline_actual": 15893.099,
+      "threshold": {
+        "op": "<=",
+        "value": 30000,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-07T06:52:56Z",
+      "sample_count": 8,
+      "failed_turn_count": 0,
+      "note": "Measured overall=15893.099, full_pipeline_only=15893.099 on model=gemini-3.1-flash-lite (samples=8, failed_turns=0)."
+    },
+    "case_analysis_cpu_p95_latency_ms": {
+      "status": "PASS",
+      "actual": 49818.454,
+      "full_pipeline_actual": 21038.794,
+      "threshold": {
+        "op": "<=",
+        "value": 60000,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-07T06:52:56Z",
+      "sample_count": 8,
+      "failed_turn_count": 0,
+      "note": "Measured overall=49818.454, full_pipeline_only=21038.794 on model=gemini-3.1-flash-lite (samples=8, failed_turns=0)."
+    },
+    "max_llm_calls_per_case_turn": {
+      "status": "PASS",
+      "actual": 2,
+      "full_pipeline_actual": 2,
+      "threshold": {
+        "op": "<=",
+        "value": 3,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-07T06:52:56Z",
+      "sample_count": 8,
+      "failed_turn_count": 0,
+      "note": "Measured overall=2, full_pipeline_only=2 on model=gemini-3.1-flash-lite (samples=8, failed_turns=0)."
+    },
+    "max_tool_calls_per_case_turn": {
+      "status": "PASS",
+      "actual": 5,
+      "threshold": {
+        "op": "<=",
+        "value": 6,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 5
+    }
+  }
+}

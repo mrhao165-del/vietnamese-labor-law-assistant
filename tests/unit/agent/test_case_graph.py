@@ -777,4 +777,92 @@ async def test_case_graph_optional_week7_guardrail_runner_and_fail_closed_behavi
     assert err_res.reason_code == "GUARDRAIL_V2_ERROR"
     assert err_res.typed_claims == ()
     assert err_res.guardrail_v2_result is None
+    assert err_res.decision_options == ()
     assert "SECRET_GUARDRAIL_TRACEBACK_XYZ" not in err_res.message
+
+    # Released verified options stay present, while partial/blocked filters strictly.
+    assert len(verified_res.decision_options) >= 1
+    verified_opt_ids = {opt.option_id for opt in verified_res.decision_options}
+    assert verified_opt_ids == {
+        c.option_id for c in verified_res.typed_claims if c.option_id is not None
+    }
+
+    from vietnamese_labor_law_assistant.decision_support.options import build_decision_options
+    from vietnamese_labor_law_assistant.guardrails.claim_kinds import ClaimKind, TypedClaim
+
+    class _PartialOptionFilterRunner:
+        def verify(
+            self,
+            intake,
+            refined_issues,
+            evidence_bundle,
+            rule_evaluation,
+            *,
+            source_text=None,
+        ) -> CaseGuardrailRunOutcome:
+            del refined_issues, evidence_bundle, source_text
+            built = build_decision_options(rule_evaluation, facts=intake.facts)
+            assert len(built) >= 1
+            first_opt = built[0]
+            extra_opt = first_opt.model_copy(update={"option_id": "OPT-999"})
+            return CaseGuardrailRunOutcome(
+                draft=CaseNarrativeDraft(claims=(), llm_call_count=0),
+                verification=GuardrailV2Result(
+                    status=VerificationStatus.PARTIALLY_SUPPORTED,
+                    released_claims=(
+                        TypedClaim(
+                            claim_id="CLM-OPT-001",
+                            kind=ClaimKind.OPTION,
+                            option_id=first_opt.option_id,
+                            text=first_opt.possible_action_vi,
+                            provenance_refs=first_opt.evidence_refs,
+                            has_condition=True,
+                            has_risks=True,
+                            has_assumptions=True,
+                        ),
+                    ),
+                    blocked_claim_ids=("CLM-OPT-999",),
+                    safe_narrative_vi=first_opt.possible_action_vi,
+                    failed_closed=False,
+                ),
+                decision_options=(first_opt, extra_opt),
+            )
+
+    partial_opt_res = await CaseGraph(
+        extractor=_ScriptedExtractor(_indef_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=BundleCaseRuleRunner(DecisionSupportRuleService()),
+        guardrail_runner=_PartialOptionFilterRunner(),
+    ).run(prompt)
+    assert [opt.option_id for opt in partial_opt_res.decision_options] == ["OPT-001"]
+
+    class _BlockedOptionRunner:
+        def verify(
+            self,
+            intake,
+            refined_issues,
+            evidence_bundle,
+            rule_evaluation,
+            *,
+            source_text=None,
+        ) -> CaseGuardrailRunOutcome:
+            del refined_issues, evidence_bundle, source_text
+            built = build_decision_options(rule_evaluation, facts=intake.facts)
+            return CaseGuardrailRunOutcome(
+                draft=CaseNarrativeDraft(claims=(), llm_call_count=0),
+                verification=GuardrailV2Result(
+                    status=VerificationStatus.UNSUPPORTED,
+                    safe_narrative_vi="INSUFFICIENT_VERIFIED_EVIDENCE",
+                    failed_closed=True,
+                ),
+                decision_options=built,
+            )
+
+    blocked_opt_res = await CaseGraph(
+        extractor=_ScriptedExtractor(_indef_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=BundleCaseRuleRunner(DecisionSupportRuleService()),
+        guardrail_runner=_BlockedOptionRunner(),
+    ).run(prompt)
+    assert blocked_opt_res.reason_code == "GUARDRAIL_V2_BLOCKED"
+    assert blocked_opt_res.decision_options == ()

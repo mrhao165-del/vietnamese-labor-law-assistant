@@ -55,10 +55,18 @@ export interface ToolTrace {
   error_code: string | null;
 }
 
+export interface VerificationCheck {
+  label: string;
+  passed: boolean;
+  kind?: string;
+  status?: string;
+  reason_codes?: string[];
+}
+
 export interface Verification {
   status: VerificationStatus;
   warnings: string[];
-  checks: Array<{ label: string; passed: boolean }>;
+  checks: VerificationCheck[];
 }
 
 export interface CaseFactSummary {
@@ -95,6 +103,72 @@ export interface PlannedEvidenceSummary {
   description_vi: string;
 }
 
+export interface CalculatorResultSummary {
+  call_id: string;
+  tool_name: string;
+  status: string;
+  rule_id: string | null;
+  values: Record<string, unknown>;
+  legal_basis_chunk_ids: string[];
+  error_code: string | null;
+}
+
+export interface LegalApplicationSummary {
+  application_id: string;
+  issue_code: string;
+  rule_id: string | null;
+  rule_version: string | null;
+  outcome_code: string;
+  outcome_summary_vi: string;
+  conclusion_strength: string;
+  assumptions: string[];
+  caveats: string[];
+  facts_used: string[];
+  evidence_chunk_ids: string[];
+  calculator_call_ids: string[];
+}
+
+export interface DecisionOptionSummary {
+  option_id: string;
+  application_id: string;
+  issue_code: string;
+  condition_vi: string;
+  possible_action_vi: string;
+  expected_effect_vi: string;
+  risks_vi: string[];
+  assumptions_vi: string[];
+  next_checks_vi: string[];
+  recommended_action_category: string;
+}
+
+export interface GuardrailClaimSummary {
+  claim_id: string;
+  kind: string;
+  status: string;
+  reason_codes: string[];
+  valid_ref_count: number;
+  total_ref_count: number;
+}
+
+export interface GuardrailV2Summary {
+  status: string;
+  provenance_integrity_rate: number | null;
+  released_provenance_integrity_rate: number | null;
+  unsupported_application_claim_released: number;
+  released_claim_count: number;
+  blocked_claim_count: number;
+  warnings: string[];
+  failed_closed: boolean;
+}
+
+export interface CaseTelemetrySummary {
+  tool_count: number;
+  retrieval_call_count: number;
+  calculator_call_count: number;
+  llm_call_count: number;
+  context_chars_used: number;
+}
+
 export interface CaseSummary {
   status: string;
   reason_code: string;
@@ -107,6 +181,13 @@ export interface CaseSummary {
   planned_evidence: PlannedEvidenceSummary[];
   planned_calculators: string[];
   scope_caveats: string[];
+  calculator_results?: CalculatorResultSummary[];
+  legal_applications?: LegalApplicationSummary[];
+  decision_options?: DecisionOptionSummary[];
+  guardrail_claims?: GuardrailClaimSummary[];
+  guardrail_summary?: GuardrailV2Summary | null;
+  telemetry?: CaseTelemetrySummary | null;
+  disclaimer_vi?: string | null;
 }
 
 export interface MessageMetadata {

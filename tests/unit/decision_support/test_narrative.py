@@ -32,6 +32,10 @@ from vietnamese_labor_law_assistant.decision_support.narrative import (
     RetrievedChunkRecord,
     build_case_typed_claims,
 )
+from vietnamese_labor_law_assistant.decision_support.options import (
+    DecisionOption,
+    build_decision_options,
+)
 from vietnamese_labor_law_assistant.decision_support.rules import (
     ConclusionStrength,
     default_decision_rule_registry,
@@ -227,3 +231,136 @@ def test_narrative_module_stays_isolated() -> None:
                 assert not alias.name.startswith(forbidden), alias.name
         elif isinstance(node, ast.ImportFrom) and node.module is not None:
             assert not node.module.startswith(forbidden), node.module
+
+
+def test_build_case_typed_claims_emits_and_caps_option_and_recommendation_claims() -> None:
+    canonical = CanonicalSourceRegistry(CANONICAL_CLAUSES_PATH)
+    reg = default_decision_rule_registry()
+    r_notice = reg.get("DS_ART35_1_A_INDEFINITE_NOTICE_45D")
+    r_dur = reg.get("DS_ART20_1_B_FIXED_WITHIN_LIMIT")
+    fact = CaseFact(
+        fact_id="CF-1",
+        fact_key="CONTRACT_TYPE",
+        fact_type="TEXT",
+        raw_value="không xác định thời hạn",
+        normalized_value="INDEFINITE",
+        assertion_mode=AssertionMode.EXPLICIT,
+        verification_status=FactVerificationStatus.UNVERIFIED,
+        source_type=SourceType.USER_MESSAGE,
+        source_ref="user_message:opt1",
+        source_span=SourceSpan(
+            start_offset=9,
+            end_offset=32,
+            text="không xác định thời hạn",
+        ),
+    )
+    app_1 = LegalApplication(
+        application_id="APP-001",
+        issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION,
+        rule_id=r_notice.rule_id,
+        rule_version=r_notice.rule_version,
+        facts_used=("CF-1",),
+        evidence_chunk_ids=(SOURCE_CHUNK_ARTICLE_35_CLAUSE_1,),
+        calculator_call_ids=("EVI-001",),
+        outcome_code=r_notice.outcome_code,
+        outcome_summary_vi=r_notice.outcome_summary_vi,
+        conclusion_strength=ConclusionStrength.CONDITIONAL_SUPPORTED,
+        legal_basis=r_notice.legal_basis,
+    )
+    app_2 = LegalApplication(
+        application_id="APP-002",
+        issue_code=IssueCode.CONTRACT_TERM,
+        rule_id=r_dur.rule_id,
+        rule_version=r_dur.rule_version,
+        facts_used=("CF-1",),
+        evidence_chunk_ids=(SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,),
+        calculator_call_ids=(),
+        outcome_code=r_dur.outcome_code,
+        outcome_summary_vi=r_dur.outcome_summary_vi,
+        conclusion_strength=ConclusionStrength.CONDITIONAL_SUPPORTED,
+        legal_basis=r_dur.legal_basis,
+    )
+    rule_eval = CaseRuleEvaluationResult(
+        applications=(app_1, app_2),
+        provenance_verified=True,
+    )
+    base_kwargs = {
+        "facts": [fact],
+        "refined_issues": [
+            RefinedIssue(
+                issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION,
+                status=RefinedIssueStatus.ACTIVE,
+                supporting_fact_ids=("CF-1",),
+                rationale_code="OK",
+            )
+        ],
+        "calculator_outputs": [
+            CalculatorOutputRecord(
+                call_id="EVI-001",
+                tool_name="calculate_notice_period",
+                ok=True,
+                rule_id="NOTICE_ART35_1_A_INDEFINITE",
+                notice_days=45,
+                unit="CALENDAR_DAYS",
+            )
+        ],
+        "retrieved_chunks": [
+            _chunk_rec(canonical, SOURCE_CHUNK_ARTICLE_35_CLAUSE_1),
+            _chunk_rec(canonical, SOURCE_CHUNK_ARTICLE_20_CLAUSE_1),
+        ],
+        "rule_evaluation": rule_eval,
+    }
+
+    fallback_draft = build_case_typed_claims(**base_kwargs)
+    assert [c for c in fallback_draft.claims if c.kind is ClaimKind.OPTION] == []
+    assert [c.claim_id for c in fallback_draft.claims if c.kind is ClaimKind.RECOMMENDATION] == [
+        "CLM-REC-001"
+    ]
+
+    built_options = build_decision_options(rule_eval, facts=[fact])
+    assert len(built_options) >= 2
+    base_opt = built_options[0]
+    five_options = tuple(
+        DecisionOption(
+            option_id=f"OPT-{idx:03d}",
+            application_id=base_opt.application_id,
+            issue_code=base_opt.issue_code,
+            condition_vi=base_opt.condition_vi,
+            possible_action_vi=f"{base_opt.possible_action_vi} (#{idx})",
+            expected_effect_vi=base_opt.expected_effect_vi,
+            risks_vi=base_opt.risks_vi,
+            evidence_refs=base_opt.evidence_refs,
+            assumptions_vi=base_opt.assumptions_vi,
+            next_checks_vi=(
+                base_opt.next_checks_vi
+                if idx <= 2
+                else (f"{base_opt.next_checks_vi[0]} (Bước {idx})",)
+            ),
+            recommended_action_category=cat,
+        )
+        for idx, cat in enumerate(
+            (
+                "PREPARE_NOTICE",
+                "PREPARE_NOTICE",
+                "GATHER_EVIDENCE",
+                "VERIFY_CONTRACT",
+                "CONSULT_COUNSEL",
+            ),
+            start=1,
+        )
+    )
+    opt_draft = build_case_typed_claims(**base_kwargs, options=five_options)
+    opt_claims = [c for c in opt_draft.claims if c.kind is ClaimKind.OPTION]
+    rec_claims = [c for c in opt_draft.claims if c.kind is ClaimKind.RECOMMENDATION]
+    assert [c.claim_id for c in opt_claims] == [
+        "CLM-OPT-001",
+        "CLM-OPT-002",
+        "CLM-OPT-003",
+        "CLM-OPT-004",
+    ]
+    assert all(
+        c.option_id is not None and c.has_condition and c.has_risks and c.has_assumptions
+        for c in opt_claims
+    )
+    assert len(rec_claims) == 3
+    assert len({c.action_category for c in rec_claims}) == 3

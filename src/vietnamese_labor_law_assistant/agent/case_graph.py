@@ -58,6 +58,7 @@ from vietnamese_labor_law_assistant.decision_support.models import (
     CaseIntakeInput,
     CaseIntakeResult,
 )
+from vietnamese_labor_law_assistant.decision_support.options import DecisionOption
 from vietnamese_labor_law_assistant.decision_support.policies import CaseAnalysisPolicy
 from vietnamese_labor_law_assistant.decision_support.protocols import CaseIntakeExtractor
 from vietnamese_labor_law_assistant.guardrails.claim_kinds import TypedClaim
@@ -147,6 +148,7 @@ class CaseAnalysisResult(BaseModel):
     evidence_bundle: CaseEvidenceBundle | None = None
     legal_applications: tuple[LegalApplication, ...] = ()
     rule_evaluation: CaseRuleEvaluationResult | None = None
+    decision_options: tuple[DecisionOption, ...] = ()
     typed_claims: tuple[TypedClaim, ...] = ()
     guardrail_v2_result: GuardrailV2Result | None = None
     telemetry: CaseExecutionTelemetry | None = None
@@ -180,6 +182,7 @@ class CaseAnalysisState(TypedDict, total=False):
     evidence_bundle: CaseEvidenceBundle | None
     legal_applications: list[LegalApplication]
     rule_evaluation: CaseRuleEvaluationResult | None
+    decision_options: list[DecisionOption]
     typed_claims: list[TypedClaim]
     guardrail_v2_result: GuardrailV2Result | None
     workflow_started: float
@@ -637,6 +640,7 @@ def build_case_graph(
             timings = _updated_timings(state, "verify_case_claims", started)
             tel, total_llm = _merge_telemetry(state, timings)
             return {
+                "decision_options": [],
                 "typed_claims": [],
                 "guardrail_v2_result": None,
                 "reason_code": "GUARDRAIL_V2_ERROR",
@@ -662,6 +666,7 @@ def build_case_graph(
             timings = _updated_timings(state, "verify_case_claims", started)
             tel, total_llm = _merge_telemetry(state, timings)
             return {
+                "decision_options": [],
                 "typed_claims": [],
                 "guardrail_v2_result": None,
                 "reason_code": "GUARDRAIL_V2_ERROR",
@@ -684,7 +689,16 @@ def build_case_graph(
             reason = "GUARDRAIL_V2_PARTIAL"
         else:
             reason = "GUARDRAIL_V2_BLOCKED"
+        released_option_ids = {
+            c.option_id for c in verification.released_claims if c.option_id is not None
+        }
+        released_options = (
+            []
+            if verification.failed_closed or verification.unsupported_application_claim_released > 0
+            else [opt for opt in outcome.decision_options if opt.option_id in released_option_ids]
+        )
         return {
+            "decision_options": released_options,
             "typed_claims": list(verification.released_claims),
             "guardrail_v2_result": verification,
             "reason_code": reason,
@@ -911,6 +925,7 @@ class CaseGraph:
             evidence_bundle=completed.get("evidence_bundle"),
             legal_applications=tuple(completed.get("legal_applications", ())),
             rule_evaluation=completed.get("rule_evaluation"),
+            decision_options=tuple(completed.get("decision_options", ())),
             typed_claims=tuple(completed.get("typed_claims", ())),
             guardrail_v2_result=completed.get("guardrail_v2_result"),
             telemetry=telemetry,

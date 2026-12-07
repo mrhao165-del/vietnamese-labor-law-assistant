@@ -10,10 +10,11 @@ from typing import Any, Protocol, cast
 
 from pydantic import BaseModel, ConfigDict
 
+from vietnamese_labor_law_assistant.guardrails.enums import VerificationStatus
 from vietnamese_labor_law_assistant.guardrails.models import VerificationResult
 
 from .case_graph import CaseAnalysisResult, CaseAnalysisStatus
-from .enums import AgentIntent, WorkflowStatus
+from .enums import AgentIntent, ToolName, WorkflowStatus
 from .errors import RequestModeRoutingError
 from .mode_routing import RequestMode
 from .models import AgentResult
@@ -205,6 +206,100 @@ class AssistantService:
                     "reason": reason,
                     "claims": [],
                     "warnings": [],
+                },
+                latency_ms=latency_ms,
+            )
+
+        if case_result.reason_code in {
+            "EVIDENCE_EXECUTION_ERROR",
+            "EVIDENCE_EXECUTION_TIMEOUT",
+            "EVIDENCE_EXECUTION_INVALID_STATE",
+            "RULE_APPLICATION_ERROR",
+            "GUARDRAIL_V2_ERROR",
+        }:
+            return AgentResult(
+                request_id=case_result.request_id,
+                question=normalized_question,
+                router_decision=case_result.reason_code[:80],
+                status=WorkflowStatus.INSUFFICIENT_CONTEXT,
+                answer=_INSUFFICIENT_EVIDENCE,
+                disclaimer=DISCLAIMER,
+                citations=[],
+                errors=[],
+                tool_trace=list(case_result.evidence_bundle.tool_trace)
+                if case_result.evidence_bundle is not None
+                else [],
+                workflow_verification=workflow_verification,
+                verification={
+                    "status": "INSUFFICIENT_CONTEXT",
+                    "reason": case_result.reason_code[:80],
+                    "claims": [],
+                    "warnings": [case_result.reason_code[:80]],
+                },
+                latency_ms=latency_ms,
+            )
+
+        if case_result.guardrail_v2_result is not None:
+            gv2 = case_result.guardrail_v2_result
+            bundle = case_result.evidence_bundle
+            blocked_or_failed = (
+                gv2.failed_closed
+                or gv2.unsupported_application_claim_released > 0
+                or gv2.status is VerificationStatus.UNSUPPORTED
+            )
+            citations: list[dict[str, str]] = []
+            seen_chunks: set[str] = set()
+            if not blocked_or_failed:
+                for released in gv2.released_claims:
+                    for ref in released.provenance_refs:
+                        if ref.ref_type == "canonical_law" and ref.chunk_id not in seen_chunks:
+                            seen_chunks.add(ref.chunk_id)
+                            citations.append({"chunk_id": ref.chunk_id})
+            planned_tools = (
+                [ToolName(item.tool_name.value) for item in bundle.plan.items]
+                if bundle is not None
+                else []
+            )
+            tool_trace = list(bundle.tool_trace) if bundle is not None else []
+            claim_entries = [
+                {
+                    "claim_id": c.claim_id,
+                    "kind": c.kind.value,
+                    "status": c.status.value,
+                    "reason_codes": [rc.value for rc in c.reason_codes],
+                    "valid_ref_count": c.valid_ref_count,
+                    "total_ref_count": c.total_ref_count,
+                    "score": c.score,
+                }
+                for c in gv2.claims
+            ]
+            reason = (case_result.reason_code or gv2.status.value)[:80]
+            return AgentResult(
+                request_id=case_result.request_id,
+                question=normalized_question,
+                router_decision=reason,
+                planned_tools=planned_tools,
+                status=(
+                    WorkflowStatus.INSUFFICIENT_CONTEXT
+                    if blocked_or_failed
+                    else WorkflowStatus.WORKFLOW_VALID
+                ),
+                answer=_INSUFFICIENT_EVIDENCE if blocked_or_failed else case_result.message,
+                disclaimer=DISCLAIMER,
+                citations=citations,
+                errors=[],
+                tool_trace=tool_trace,
+                workflow_verification=workflow_verification,
+                verification={
+                    "status": gv2.status.value,
+                    "reason": reason,
+                    "claims": claim_entries,
+                    "warnings": list(gv2.warnings),
+                    "provenance_integrity_rate": gv2.provenance_integrity_rate,
+                    "unsupported_application_claim_released": (
+                        gv2.unsupported_application_claim_released
+                    ),
+                    "failed_closed": gv2.failed_closed,
                 },
                 latency_ms=latency_ms,
             )

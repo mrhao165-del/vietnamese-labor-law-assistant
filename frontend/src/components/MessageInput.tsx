@@ -53,7 +53,8 @@ export function MessageInput({ onSend, disabled }: Props) {
         </div>
         <div className="text-center mt-2">
           <span className="text-label-sm font-label-sm text-outline">
-            Trợ lý AI có thể mắc sai lầm. Hãy kiểm tra lại các thông tin quan trọng.
+            Trợ lý AI chỉ hỗ trợ tra cứu và phân tích có điều kiện, không phải tư vấn pháp lý chính
+            thức hay phán quyết; hãy kiểm tra lại các thông tin quan trọng.
           </span>
         </div>
       </div>

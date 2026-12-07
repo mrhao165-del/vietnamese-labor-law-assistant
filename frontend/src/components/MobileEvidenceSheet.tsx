@@ -1,13 +1,8 @@
 import { X } from 'lucide-react';
-import {
-  factCriticalityLabel,
-  issueCodeLabel,
-  missingReasonLabel,
-  modeBadgeInfo,
-  refinedIssueStatusInfo,
-} from '../api/modeLabels';
+import { modeBadgeInfo } from '../api/modeLabels';
 import type { CaseSummary, Citation, RequestMode, ToolTrace, Verification } from '../api/types';
 import { verificationLabel } from '../api/verification';
+import { CaseAnalysisSections } from './CaseAnalysisSections';
 
 export function MobileEvidenceSheet({
   open,
@@ -57,25 +52,13 @@ export function MobileEvidenceSheet({
           </p>
         )}
         {caseSummary && (
-          <div className="space-y-2 border-t pt-2 text-sm">
-            <h3 className="font-semibold">Hồ sơ tình huống (chưa xác minh)</h3>
-            {caseSummary.known_facts.map((fact) => (
-              <div key={fact.fact_id} className="rounded border p-2">
-                <strong>{fact.fact_key}</strong>: {fact.raw_value}
-              </div>
-            ))}
-            {caseSummary.refined_issues.map((issue) => (
-              <div key={`${issue.issue_code}:${issue.status}`} className="rounded border p-2">
-                <strong>{issueCodeLabel(issue.issue_code)}</strong> ·{' '}
-                {refinedIssueStatusInfo(issue.status).label}
-              </div>
-            ))}
-            {caseSummary.missing_facts.map((item) => (
-              <div key={`${item.issue_code}:${item.fact_key}`} className="rounded border p-2">
-                <strong>{item.fact_key}</strong> ({factCriticalityLabel(item.criticality)}) —{' '}
-                {missingReasonLabel(item.reason)}
-              </div>
-            ))}
+          <div className="border-t pt-2">
+            <CaseAnalysisSections
+              caseSummary={caseSummary}
+              requestMode={requestMode}
+              citations={citations}
+              compactHeading={true}
+            />
           </div>
         )}
         {citations.length ? (

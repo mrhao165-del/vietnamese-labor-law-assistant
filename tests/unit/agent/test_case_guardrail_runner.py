@@ -44,7 +44,9 @@ from vietnamese_labor_law_assistant.decision_support.models import (
 from vietnamese_labor_law_assistant.decision_support.narrative import (
     CaseNarrativeDraft,
     RetrievedChunkRecord,
+    build_case_typed_claims,
 )
+from vietnamese_labor_law_assistant.decision_support.options import DecisionOption
 from vietnamese_labor_law_assistant.decision_support.policies import EvidenceToolName
 from vietnamese_labor_law_assistant.decision_support.service import DecisionSupportRuleService
 from vietnamese_labor_law_assistant.guardrails.claim_kinds import (
@@ -202,3 +204,73 @@ def test_bundle_case_guardrail_runner_verifies_bundle_immutably_and_blocks_adver
     assert adv_out.verification.failed_closed is True
     assert adv_out.verification.unsupported_application_claim_released == 0
     assert GuardrailV2ReasonCode.APPLICATION_CLAIM_BLOCKED.value in adv_out.verification.warnings
+
+    # Default runner populates decision_options and verifies every released OPTION claim.
+    assert len(outcome.decision_options) >= 1
+    option_claims = [c for c in outcome.verification.released_claims if c.kind is ClaimKind.OPTION]
+    assert len(option_claims) >= 1
+    option_ids = {opt.option_id for opt in outcome.decision_options}
+    assert all(claim.option_id in option_ids for claim in option_claims)
+    assert adv_out.decision_options == () or adv_out.verification.failed_closed is True
+
+    # Legacy 5-arg narrative_generator signature works alongside options-aware generator.
+    class _LegacyNoOptionsGen:
+        calls = 0
+
+        def generate(
+            self,
+            *,
+            facts: Sequence[CaseFact],
+            refined_issues: Sequence[RefinedIssue],
+            calculator_outputs: Sequence[CalculatorOutputRecord],
+            retrieved_chunks: Sequence[RetrievedChunkRecord],
+            rule_evaluation: CaseRuleEvaluationResult,
+        ) -> CaseNarrativeDraft:
+            self.calls += 1
+            return build_case_typed_claims(
+                facts=facts,
+                refined_issues=refined_issues,
+                calculator_outputs=calculator_outputs,
+                retrieved_chunks=retrieved_chunks,
+                rule_evaluation=rule_evaluation,
+            )
+
+    class _OptionsAwareGen:
+        received_options: tuple[DecisionOption, ...] = ()
+
+        def generate(
+            self,
+            *,
+            facts: Sequence[CaseFact],
+            refined_issues: Sequence[RefinedIssue],
+            calculator_outputs: Sequence[CalculatorOutputRecord],
+            retrieved_chunks: Sequence[RetrievedChunkRecord],
+            rule_evaluation: CaseRuleEvaluationResult,
+            options: Sequence[DecisionOption] = (),
+        ) -> CaseNarrativeDraft:
+            self.received_options = tuple(options)
+            return build_case_typed_claims(
+                facts=facts,
+                refined_issues=refined_issues,
+                calculator_outputs=calculator_outputs,
+                retrieved_chunks=retrieved_chunks,
+                rule_evaluation=rule_evaluation,
+                options=options,
+            )
+
+    legacy_gen = _LegacyNoOptionsGen()
+    legacy_out = BundleCaseGuardrailRunner(
+        canonical_registry=canonical,
+        narrative_generator=legacy_gen,
+    ).verify(intake, refined, bundle, rule_eval, source_text=question)
+    assert legacy_gen.calls == 1
+    assert legacy_out.verification.status is VerificationStatus.SUPPORTED
+
+    opt_gen = _OptionsAwareGen()
+    opt_out = BundleCaseGuardrailRunner(
+        canonical_registry=canonical,
+        narrative_generator=opt_gen,
+    ).verify(intake, refined, bundle, rule_eval, source_text=question)
+    assert len(opt_gen.received_options) >= 1
+    assert opt_out.decision_options == opt_gen.received_options
+    assert any(c.kind is ClaimKind.OPTION for c in opt_out.verification.released_claims)

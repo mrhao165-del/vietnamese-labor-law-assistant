@@ -55,7 +55,7 @@ Browser
                  -> project-owned MCP stdio child: Legal Calculator
                       -> deterministic Article 20/35 rules
                  -> fail-closed citation / semantic guardrail
-            -> CASE_ANALYSIS -> finite Week 4–7 CaseGraph (api wiring keeps executor, rules & Guardrail v2 disabled until Week 8 Options/UI)
+            -> CASE_ANALYSIS -> finite Week 4–8 CaseGraph -> EvidencePlan / DecisionRules / Guardrail v2 / DecisionOptions (stdio MCP)
             -> OUT_OF_SCOPE -> bounded refusal
 ```
 
@@ -71,40 +71,43 @@ Streamable HTTP MCP are not part of the implemented production path. See
 [design evolution](docs/architecture/design_evolution.md) for the boundary between historical
 planning and the current implementation.
 
-## v1.1 architecture being introduced
+## v1.1–v1.2 architecture being introduced
 
-Week 1 introduces an additive architecture contract for a future legal decision-support path. The
-frozen v1.0 direct-QA behavior remains implemented by the existing `AgentService`. The chat API now
-uses the outer composition `AssistantService -> RequestMode.DIRECT_QA -> existing AgentService`.
-`RequestMode.CASE_ANALYSIS` runs the finite Week-4 `v1.1` `CaseGraph` workflow, and
-`RequestMode.OUT_OF_SCOPE` returns the established bounded refusal semantics.
+The frozen v1.0 direct-QA behavior remains implemented by the existing `AgentService`. The chat
+API uses the outer composition `AssistantService -> RequestMode.DIRECT_QA -> existing AgentService`.
+`RequestMode.CASE_ANALYSIS` runs the finite `CaseGraph` workflow, and `RequestMode.OUT_OF_SCOPE`
+returns the established bounded refusal semantics.
 
 `AgentIntent` and `WorkflowStatus` are unchanged v1.0 backend contracts; clarification remains an
 execution outcome, not an outer request mode. `agent/case_graph.py` implements the finite
-acyclic Week 4–7 LangGraph workflow (`normalize_input -> case_intake -> detect_missing_facts ->
+acyclic LangGraph workflow (`normalize_input -> case_intake -> detect_missing_facts ->
 {build_clarification | refine_issues -> evidence_request_skeleton -> optional execute_evidence_plan ->
-optional apply_case_rules -> optional verify_case_claims}`), wired via `AssistantService` and
-`api/dependencies.py` while keeping parameterless `CaseGraph()` fail-closed as
-`CASE_ANALYSIS_NOT_READY` (and `api/dependencies.py` keeps `evidence_executor=None`, `rule_runner=None`,
-and `guardrail_runner=None` pending Week 8 Options and `v1.2` UI). The `decision_support/` and
-additive `guardrails/` capabilities now include typed Case Intake (`enums`, `issues`, `models`,
+optional apply_case_rules -> optional verify_case_claims}`), wired in `api/dependencies.py` with
+`CaseEvidenceExecutor`, `BundleCaseRuleRunner`, and `BundleCaseGuardrailRunner` while keeping
+parameterless `CaseGraph()` fail-closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support/` and
+additive `guardrails/` capabilities include typed Case Intake (`enums`, `issues`, `models`,
 `protocols`, `intake`), verified canonical chunk `issue_registry.py`, deterministic
 `missing_facts.py`, bounded Vietnamese `clarification.py`, `issue_refinement.py` (`RefinedIssue` +
 `EvidenceRequestSkeleton`), separate `CaseAnalysisPolicy` (`policies.py`), deterministic
 `evidence_plan.py`, zero-LLM version-ready `DecisionRule` / SHA-256 provenance / application
-modules (`rules.py`, `provenance.py`, `application.py`, `service.py`), deterministic
-`narrative.py`, and Week-7 Guardrail v2 (`guardrails/claim_kinds.py`, `guardrails/provenance.py`,
-`guardrails/verifier_registry.py`, `guardrails/decision_support.py` wrapping unchanged
-`CitationGuardrailService`), paired with `agent/case_evidence_executor.py` (`execute_batch()`,
-`BundleCaseRuleRunner`), `agent/case_guardrail_runner.py` (`BundleCaseGuardrailRunner`),
-`evaluation/case_missing_facts.py`, `evaluation/case_refined_issues.py`,
-`evaluation/case_evidence_plan.py`, `evaluation/case_decision_rules.py`,
-`evaluation/case_guardrail_v2.py`, additive API fields (`request_mode`, `case_summary`), and UI
-Mode badge / CaseSummary / 300s timeout sync. No `DecisionOption`/what-if, document analysis, case
-memory, temporal corpus, or additional MCP server is implemented. See the
+modules (`rules.py`, `provenance.py`, `application.py`, `service.py`), deterministic zero-LLM
+`narrative.py`, conditional `DecisionOption` builder (`options.py`), immutable domain-only
+Controlled What-If comparison (`what_if.py`, no dedicated HTTP endpoint), and Guardrail v2
+(`guardrails/claim_kinds.py`, `guardrails/provenance.py`, `guardrails/verifier_registry.py`,
+`guardrails/decision_support.py` wrapping unchanged `CitationGuardrailService`), paired with
+`agent/case_evidence_executor.py` (`execute_batch()`, `BundleCaseRuleRunner`),
+`agent/case_guardrail_runner.py` (`BundleCaseGuardrailRunner`), evaluation modules
+(`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif}.py`, plus `evaluation/v1_2_review_packets.py` preparing the 100-row blank `v1_2_independent_review_packet.csv` and separate `v1_2_ai_pre_review_packet.csv`),
+additive fail-closed API fields (`request_mode`, `case_summary` filtered by released claims), and
+6-section `v1.2` React panels (`CaseAnalysisSections`) with fixed non-legal-advice disclaimer. Case
+memory, legal timeline, document analysis, temporal corpus, and additional MCP servers remain
+planned (`v1.3+`). All 18 offline gates and all 3 live CPU LLM performance gates (`gemini-3.1-flash-lite`,
+`8/8` turns, `p50=15893.099 ms <= 30000`, `p95=49818.454 ms <= 60000`, `max_llm_calls=2 <= 3`) pass;
+independent human review of the 100 draft `v1_2` cases remains open before freezing the `v1.2` holdout set. See the
 [Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md),
 [Guardrail v2 provenance ADR](docs/architecture/adr_guardrail_v2_provenance.md),
-[v1.1 release notes](docs/releases/v1_1_release_notes.md), and
+[v1.1 release notes](docs/releases/v1_1_release_notes.md),
+[v1.2 release notes](docs/releases/v1_2_release_notes.md), and
 [v1.1–v2.0 Decision Support specs and roadmap](docs/decision_support/README.md).
 
 ## RAG pipeline

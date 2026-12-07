@@ -118,3 +118,62 @@ export function missingReasonLabel(reason: string): string {
 export function assertionModeLabel(mode: string): string {
   return mode === 'EXPLICIT' ? 'Nêu rõ' : mode === 'INFERRED' ? 'Suy đoán' : mode;
 }
+
+const CONCLUSION_STRENGTH_INFO: Record<string, { label: string; toneClass: string }> = {
+  CONDITIONAL_SUPPORTED: {
+    label: 'Hỗ trợ có điều kiện',
+    toneClass: 'bg-sky-50 text-sky-800 border-sky-200',
+  },
+  QUALIFIED_EXCEPTION: {
+    label: 'Ngoại lệ có điều kiện',
+    toneClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  EXTERNAL_REGULATION_REQUIRED: {
+    label: 'Cần quy định riêng',
+    toneClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  INSUFFICIENT_FACTS: {
+    label: 'Chưa đủ sự kiện',
+    toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+  UNSUPPORTED_SCOPE: {
+    label: 'Ngoài phạm vi quy tắc',
+    toneClass: 'bg-rose-50 text-rose-800 border-rose-200',
+  },
+};
+
+export function conclusionStrengthInfo(strength: string): { label: string; toneClass: string } {
+  return (
+    CONCLUSION_STRENGTH_INFO[strength] ?? {
+      label: strength,
+      toneClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    }
+  );
+}
+
+const CLAIM_KIND_LABELS: Record<string, string> = {
+  FACT: 'Sự kiện (FACT)',
+  LEGAL: 'Nguồn luật (LEGAL)',
+  CALCULATION: 'Tính toán (CALCULATION)',
+  APPLICATION: 'Áp dụng quy tắc (APPLICATION)',
+  OPTION: 'Phương án cân nhắc (OPTION)',
+  RECOMMENDATION: 'Bước tiếp theo (RECOMMENDATION)',
+};
+
+export function claimKindLabel(kind: string): string {
+  return CLAIM_KIND_LABELS[kind] ?? kind;
+}
+
+const ACTION_CATEGORY_LABELS: Record<string, string> = {
+  GATHER_EVIDENCE: 'Thu thập chứng cứ',
+  VERIFY_CONTRACT: 'Kiểm tra hợp đồng',
+  VERIFY_TIMELINE: 'Đối chiếu mốc thời gian',
+  CONSULT_COUNSEL: 'Tham vấn chuyên môn',
+  CONTACT_LABOR_AUTHORITY: 'Liên hệ cơ quan lao động',
+  DOCUMENT_COMMUNICATION: 'Trao đổi bằng văn bản',
+  PREPARE_NOTICE: 'Chuẩn bị thông báo',
+};
+
+export function actionCategoryLabel(category: string): string {
+  return ACTION_CATEGORY_LABELS[category] ?? category;
+}

@@ -11,20 +11,25 @@ const require = createRequire(import.meta.url);
 const esbuild = require(path.join(frontendDir, 'node_modules', 'esbuild'));
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlla-frontend-test-'));
-const outfile = path.join(tempDir, 'v1_1_ui_and_client.test.cjs');
+const entries = ['v1_1_ui_and_client.test.tsx', 'v1_2_ui.test.tsx'];
 
 try {
-  await esbuild.build({
-    entryPoints: [path.join(__dirname, 'v1_1_ui_and_client.test.tsx')],
-    outfile,
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    jsx: 'automatic',
-    target: ['node20'],
-    logLevel: 'silent',
-  });
-  execFileSync(process.execPath, ['--test', outfile], { stdio: 'inherit' });
+  const outfiles = [];
+  for (const entry of entries) {
+    const outfile = path.join(tempDir, entry.replace(/\.tsx$/, '.cjs'));
+    await esbuild.build({
+      entryPoints: [path.join(__dirname, entry)],
+      outfile,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      jsx: 'automatic',
+      target: ['node20'],
+      logLevel: 'silent',
+    });
+    outfiles.push(outfile);
+  }
+  execFileSync(process.execPath, ['--test', ...outfiles], { stdio: 'inherit' });
 } finally {
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
