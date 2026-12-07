@@ -139,19 +139,20 @@
       "phase": "D",
       "weeks": [13, 14, 15, 16],
       "signoff": {
-        "locked": false,
-        "owner": null,
-        "locked_at": null,
+        "locked": true,
+        "owner": "project_owner (mrhao165-del)",
+        "locked_at": "2026-12-07T15:48:30Z",
         "dataset_path": "data/evaluation/decision_support/v2_0/",
         "dataset_sha256": null,
-        "lock_commit_sha": null
+        "dataset_freeze_note": "Thresholds pre-registered before freezing the v2.0 holdout dataset; Week 16 owns final v2.0 holdout freeze and checksum recording.",
+        "lock_commit_sha": "968c96badf2c787d0fa72ff7a1fba5e32fe4ef36"
       },
       "metrics": {
         "v1_0_snapshot_682_chunks_unchanged": { "op": "==", "value": 1.0, "status": "LOCKED" },
         "version_chunk_id_collision_count": { "op": "==", "value": 0, "status": "LOCKED" },
         "unreviewed_source_in_canonical_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "source_resolver_document_accuracy": { "op": ">=", "value": 0.98, "status": "DRAFT_PENDING_OWNER_SIGNOFF" },
-        "temporal_provision_version_accuracy": { "op": ">=", "value": 0.98, "status": "DRAFT_PENDING_OWNER_SIGNOFF" },
+        "source_resolver_document_accuracy": { "op": ">=", "value": 0.98, "status": "LOCKED" },
+        "temporal_provision_version_accuracy": { "op": ">=", "value": 0.98, "status": "LOCKED" },
         "superseded_effective_mixing_count": { "op": "==", "value": 0, "status": "LOCKED" },
         "dense_sparse_temporal_filter_parity": { "op": "==", "value": 1.0, "status": "LOCKED" },
         "rule_source_version_mismatch_released": { "op": "==", "value": 0, "status": "LOCKED" },

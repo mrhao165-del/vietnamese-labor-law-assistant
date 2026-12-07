@@ -1,6 +1,6 @@
 # Đặc tả Kỹ thuật Giai đoạn D (`v2.0` — Tuần 13–16): Temporal Multi-document Corpus, Rule Sync & Production Hardening
 
-> **Trạng thái:** `PLANNED` (phụ thuộc hoàn tất Exit Gate Giai đoạn C `v1.3`).
+> **Trạng thái:** Tuần 13 (`IMPLEMENTED` *offline* — **Blocker #1** hoàn tất: ADR [adr_temporal_identity_v2.md](../architecture/adr_temporal_identity_v2.md), khóa `releases.v2_0` tại `968c96b`, `ingestion/{identifiers,document_registry,provision_registry,versioning}.py`, `scripts/stage_legal_document_v2.py`, `evaluation/corpus_identity_v2.py`, **3/3** cổng `LOCKED` `PASS` trên `20/20` ca nháp); Tuần 14–16 `PLANNED`.
 > **Cảnh báo Blocker:** `v2.0` **chỉ được phép** import nhiều văn bản hoặc nhiều phiên bản văn bản vào cùng retrieval index sau khi hoàn thành **đủ 3 blocker kiến trúc** dưới đây (Tuần 13–14). Không sửa hay ghi đè snapshot `v1.0` (682 chunks).
 
 ---

@@ -45,3 +45,6 @@ frontend/dist/
 !.env.example
 coverage.jsonv
 .cache/
+data/staging/*
+!data/staging/README.md
+data/processed/v2/

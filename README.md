@@ -110,7 +110,7 @@ plus `evaluation/v1_2_review_packets.py`), additive fail-closed API fields (`req
 `/api/v1/cases/{case_id}/documents` untrusted DOCX/PDF upload + `/analysis` + cascade disk cleanup (disabled on
 `public` profile until Week 15 auth/rate-limit), controlled Articles 25 & 26 Probation Calculator (`calculate_probation_terms`), and
 `v1.2`/`v1.3` React panels (`CaseAnalysisSections` + `LegalTimelineSection` + `CaseDocumentsSection`, backed by `frontend/nginx.conf` `client_max_body_size 11m;`) with fixed
-non-legal-advice disclaimer; temporal corpus (`v2.0`) and additional MCP servers remain planned. Through Week 12
+non-legal-advice disclaimer; `v2.0` Week 13 (Blocker #1: Legal Corpus Identity v2) adds backward-compatible versioned `llv2_` chunk IDs, the 5-entity canonical registry, and the 6-gate `data/staging/` review/promotion workflow (`ingestion/{identifiers,document_registry,provision_registry,versioning}.py`, `scripts/stage_legal_document_v2.py`) while keeping the frozen 682-chunk `v1.0` snapshot untouched and passing all **3/3** `LOCKED` Week 13 gates across `20/20` draft cases (temporal retrieval/source resolution/hardening in Weeks 14–16 remain planned). Through Week 12
 (`v1.3`), all **17/17** `LOCKED` `v1_3` gates pass offline across `102/102` draft cases (5 Case Memory `16/16`, 4 Legal Timeline `24/24`, 6 Secure Document Analysis `30/30`, and 2 Contract Analysis & Controlled Calculator `32/32` with `contract_vs_law_provenance_conflation_count == 0`); in
 `v1.2`, all
 18 offline gates and all 3 live CPU LLM gates (`gemini-3.1-flash-lite`, `8/8` turns,
@@ -121,6 +121,7 @@ external independent human review of the draft holdout datasets still open befor
 [Guardrail v2 provenance ADR](docs/architecture/adr_guardrail_v2_provenance.md),
 [Persistence & Case Memory ADR](docs/architecture/adr_persistence_case_memory.md),
 [Document Analysis boundary ADR](docs/architecture/adr_document_analysis_boundary.md),
+[Temporal Corpus Identity v2 ADR](docs/architecture/adr_temporal_identity_v2.md),
 [v1.3 lockfile manifest](docs/releases/v1_3_lockfile_manifest.json),
 [v1.1 release notes](docs/releases/v1_1_release_notes.md),
 [v1.2 release notes](docs/releases/v1_2_release_notes.md),

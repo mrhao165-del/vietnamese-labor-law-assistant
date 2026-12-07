@@ -25,7 +25,7 @@
 
 ---
 
-## 2. Ảnh chụp tiến độ hiện tại (Tuần 1–8 `v1.1`/`v1.2` + Tuần 9–11 `v1.3` offline PASS — external human review `v1.1`/`v1.2` còn mở)
+## 2. Ảnh chụp tiến độ hiện tại (Tuần 1–12 `v1.1`/`v1.2`/`v1.3` + Tuần 13 `v2.0` Blocker #1 offline PASS — external human review trước freeze holdout còn mở)
 
 | Giai đoạn | Release | Tuần | Tên tuần | Trạng thái | Ghi chú thực tế |
 |---|---|---|---|---|---|
@@ -40,8 +40,8 @@
 | **C** | `v1.3` | **Tuần 9** | **Migration Foundation + Structured Case Memory** | `IMPLEMENTED` *(offline)* | Đã khóa `releases.v1_3`, thêm `sqlalchemy` + `alembic` (manifest `../releases/v1_3_lockfile_manifest.json`), `alembic/` (`0001` baseline v1.0 + `0002` 7 bảng Case Memory + trigger `BEFORE UPDATE`), `decision_support/case_merge.py` (0 DB import), `api/{db_schema,case_models,case_repository,case_routes}.py`, nối `case_id` + multi-turn `source_texts_by_ref` qua `CaseGraph`/`Chat API`, `tests/integration/test_db_migrations.py`, và **5/5** cổng `LOCKED` Tuần 9 `PASS` (`16/16` kịch bản). |
 | **C** | `v1.3` | **Tuần 10** | **Legal Timeline & Calculator Date Gate** | `IMPLEMENTED` *(offline)* | Đã có `decision_support/timeline.py` (`DatePrecision`, `CaseEvent`, `extract_calculator_date`, `detect_temporal_conflicts`, `extract_timeline_events_from_text`, 0 DB/LLM import), tích hợp vào `missing_facts.py` & `evidence_plan.py`, nối `CaseGraph`/`CaseRepository.sync_case_events`/`GET /api/v1/cases/{id}/timeline` & `CaseSummaryResponse`, UI `LegalTimelineSection.tsx` + `v1_3_timeline_ui.test.tsx`, `evaluation/case_timeline.py`, tập nháp `24` ca (`frozen_final: false`) và **4/4** cổng `LOCKED` Tuần 10 `PASS`. |
 | **C** | `v1.3` | **Tuần 11** | **Secure Document Analysis** | `IMPLEMENTED` *(offline)* | Đã lập ADR [adr_document_analysis_boundary.md](../architecture/adr_document_analysis_boundary.md), thêm `pymupdf` + `python-multipart` ([v1_3_lockfile_manifest.json](../releases/v1_3_lockfile_manifest.json)), bounded area `document_analysis/` (`models`, `protocols`, 12-layer upload/XXE/ZIP-bomb/injection `security.py`, `parser_docx.py`, `parser_pdf.py` không silent OCR, `provenance.py` -> `UserDocumentRef`, zero-PII `DocumentAnalysisService`), `api/document_routes.py` (chặn `403 PUBLIC_UPLOAD_DISABLED` ở `public`), `LocalAttachmentCleanupHook` + retention purge, tập nháp `30` ca (`frozen_final: false`), và **6/6** cổng `LOCKED` Tuần 11 `PASS`. |
-| **C** | `v1.3` | Tuần 12 | Contract Analysis + Calculator Expansion + Release v1.3 | `PLANNED` | Đối chiếu `USER_DOCUMENT` vs `CANONICAL_LAW`, mở rộng calculator có kiểm soát. |
-| **D** | `v2.0` | Tuần 13 | Legal Corpus Identity v2 | `PLANNED` | **Blocker v2.0 #1:** version-specific `chunk_id` + 5-entity lineage registry. |
+| **C** | `v1.3` | **Tuần 12** | **Contract Analysis + Calculator Expansion + Release v1.3** | `OFFLINE_GATES_PASS_HUMAN_REVIEW_AND_HOLDOUT_FREEZE_PENDING` | Đã bổ sung `document_analysis/contract_extractor.py`, `decision_support/contract_comparison.py` (`contract_vs_law_provenance_conflation_count == 0`), mở rộng có kiểm soát Probation Calculator Điều 25–26 (`calculator/probation.py` + `calculate_probation_terms`), hoàn thiện attachment/analysis UI (`CaseDocumentsSection.tsx` + `nginx.conf` `11m`), verifier `32` ca & tổng hợp **17/17** cổng `LOCKED` `v1.3` PASS trên `102/102` ca nháp ([v1_3_release_notes.md](../releases/v1_3_release_notes.md)); còn mở external independent human review trước freeze `dataset_sha256`. |
+| **D** | `v2.0` | **Tuần 13** | **Legal Corpus Identity v2** | `IMPLEMENTED` *(offline — **Blocker #1**)* | Đã lập ADR [adr_temporal_identity_v2.md](../architecture/adr_temporal_identity_v2.md), khóa `releases.v2_0` tại `968c96b`, giữ nguyên 682 chunk `v1.0` (`labor_law_clauses.jsonl`), mở rộng `ingestion/identifiers.py` (`llp_`, `llpv_`, `llv2_`), tạo 5-entity registry (`document_registry.py`, `provision_registry.py`), staging 6-cổng & bootstrap/promotion (`versioning.py`, `scripts/stage_legal_document_v2.py`), và **3/3** cổng `LOCKED` Tuần 13 PASS trên `20/20` ca (`evaluation/corpus_identity_v2.py`). |
 | **D** | `v2.0` | Tuần 14 | Temporal Retrieval + Source Resolution + Rule Sync | `PLANNED` | **Blocker v2.0 #2 & #3:** `as_of_date` range filter, `SourceResolver`, `RuleResolver`. |
 | **D** | `v2.0` | Tuần 15 | Production Hardening + Observability + MCP Spike | `PLANNED` | Telemetry, backup/restore, CPU load test, public profile auth, MCP spike tách riêng. |
 | **D** | `v2.0` | Tuần 16 | Full Evaluation + Release v2.0 | `PLANNED` | Holdout pre-registered gates, adversarial security set, v2.0 release manifest. |
@@ -55,6 +55,8 @@
 - Cấu trúc repository & hướng phụ thuộc: [repository_structure.md](../architecture/repository_structure.md)
 - Lịch sử tiến hóa kiến trúc v1.0: [design_evolution.md](../architecture/design_evolution.md)
 - ADR biên giới `decision_support/` (Tuần 1): [adr_decision_support_boundary.md](../architecture/adr_decision_support_boundary.md)
+- ADR Document Analysis boundary (Tuần 11): [adr_document_analysis_boundary.md](../architecture/adr_document_analysis_boundary.md)
+- ADR Temporal Corpus Identity v2 (Tuần 13): [adr_temporal_identity_v2.md](../architecture/adr_temporal_identity_v2.md)
 - ADR Claim-level citation guardrail v1.0: [adr_010_claim_level_citation_guardrail.md](../architecture/adr_010_claim_level_citation_guardrail.md)
 - Hợp đồng Clarification Direct-QA v1.0: [agent_clarification_contract.md](../architecture/agent_clarification_contract.md)
 - Ma trận quy tắc calculator Điều 20/35 v1.0: [week8_legal_rule_matrix.md](../week8_legal_rule_matrix.md)
@@ -64,6 +66,7 @@
 - Ghi chú roadmap v1.1 ban đầu (bối cảnh sau v1.0): [roadmap_v1.1.md](../roadmap_v1.1.md)
 - Release notes Phase A (`v1.1`): [v1_1_release_notes.md](../releases/v1_1_release_notes.md)
 - Release notes Phase B (`v1.2`): [v1_2_release_notes.md](../releases/v1_2_release_notes.md)
+- Release notes Phase C (`v1.3`): [v1_3_release_notes.md](../releases/v1_3_release_notes.md)
 - Báo cáo sẵn sàng v1.0.0: [v1.0.0_final_readiness.md](../releases/v1.0.0_final_readiness.md)
 
 ---

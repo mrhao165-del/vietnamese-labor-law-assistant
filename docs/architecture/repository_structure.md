@@ -12,7 +12,7 @@ The installable code is isolated under `src/`, so imports exercised in tests and
 | --- | --- |
 | `src/vietnamese_labor_law_assistant/api/` | FastAPI factory, routes, HTTP schemas, and dependency wiring. |
 | `src/vietnamese_labor_law_assistant/common/` | Configuration, logging, and genuinely shared primitives. |
-| `src/vietnamese_labor_law_assistant/ingestion/` | DOCX parsing, normalization, chunking, identifiers, writers, and validation. |
+| `src/vietnamese_labor_law_assistant/ingestion/` | DOCX parsing, normalization, chunking, identifiers (`ll_` v1.0 & `llv2_` versioned Identity v2), 5-entity canonical registries (`document_registry.py`, `provision_registry.py`, `versioning.py`), staging promotion workflow, writers, and validation. |
 | `src/vietnamese_labor_law_assistant/retrieval/` | Embedding, Qdrant, BM25S, tokenization, RRF, hybrid retrieval, and reranking. |
 | `src/vietnamese_labor_law_assistant/generation/` | Prompts, LLM adapter, answer contracts, citations, and RAG orchestration. |
 | `src/vietnamese_labor_law_assistant/evaluation/` | Reusable evaluation contracts, datasets, metrics, and runners. |
@@ -21,7 +21,6 @@ The installable code is isolated under `src/`, so imports exercised in tests and
 | `src/vietnamese_labor_law_assistant/mcp_clients/` | Reusable protocol clients for project-owned MCP servers. |
 | `src/vietnamese_labor_law_assistant/agent/` | Finite LangGraph orchestration, policies, typed state, safe errors, traces, and MCP client gateways. |
 | `src/vietnamese_labor_law_assistant/guardrails/` | Week 10 typed citations, canonical source registry, grounding, optional structured judge, aggregation, and fail-closed policy. |
-| `src/vietnamese_labor_law_assistant/decision_support/` | Week 2–10 case-intake vocabulary, issue registry, missing-fact/clarification/refinement contracts, `CaseAnalysisPolicy`, deterministic `EvidencePlan`, zero-LLM version-ready `DecisionRule` / provenance / application core, zero-LLM `narrative.py`, conditional `DecisionOption` builder (`options.py`), domain-only Controlled What-If comparison (`what_if.py`), append-only Case Memory merge rules (`case_merge.py`), and Legal Timeline / `DatePrecision` calculator date gate (`timeline.py`). |
 | `src/vietnamese_labor_law_assistant/decision_support/` | Week 2–12 case-intake vocabulary, issue registry, missing-fact/clarification/refinement contracts, `CaseAnalysisPolicy`, deterministic `EvidencePlan`, zero-LLM version-ready `DecisionRule` / provenance / application core, zero-LLM `narrative.py`, conditional `DecisionOption` builder (`options.py`), domain-only Controlled What-If comparison (`what_if.py`), append-only Case Memory merge rules (`case_merge.py`), Legal Timeline / `DatePrecision` calculator date gate (`timeline.py`), and Contract-vs-Law comparison with zero provenance conflation (`contract_comparison.py`). |
 | `src/vietnamese_labor_law_assistant/document_analysis/` | Week 11–12 untrusted upload boundary isolated from `ingestion/` (`models.py`, `protocols.py`, 12-layer upload defense & prompt-injection fencing `security.py`, `parser_docx.py`, `parser_pdf.py` via `pymupdf` with zero silent OCR, `provenance.py` -> `UserDocumentRef`, `contract_extractor.py`, and zero-PII `DocumentAnalysisService`). |
 | `apps/` | Historical adapter convention; this directory is not present in the current tree. The implemented frontend is `frontend/`. |
@@ -86,9 +85,14 @@ parameterless `CaseGraph()` still fails closed as `CASE_ANALYSIS_NOT_READY`. The
 status; `CLARIFICATION_REQUIRED` is not a request mode. No decision-support MCP server is planned
 in this scope. See [the boundary ADR](adr_decision_support_boundary.md),
 [the Guardrail v2 provenance ADR](adr_guardrail_v2_provenance.md),
-[the Persistence & Case Memory ADR](adr_persistence_case_memory.md), and
-[the Document Analysis boundary ADR](adr_document_analysis_boundary.md) for the complete dependency
+[the Persistence & Case Memory ADR](adr_persistence_case_memory.md),
+[the Document Analysis boundary ADR](adr_document_analysis_boundary.md), and
+[the Temporal Corpus Identity v2 ADR](adr_temporal_identity_v2.md) for the complete dependency
 and fail-closed contracts.
+
+### v2.0 Legal Corpus Identity v2 (Week 13 as built)
+
+Week 13 (`v2.0` Blocker #1) extends `ingestion/` without touching the frozen `v1.0` snapshot (`data/processed/labor_law_clauses.jsonl`, 682 `ll_*` chunks): `identifiers.py` adds deterministic `llp_*` (`build_provision_id`), `llpv_*` (`build_provision_version_id`), and `llv2_*` (`build_versioned_chunk_id`) identifiers alongside unchanged `build_chunk_id`; `document_registry.py` and `provision_registry.py` store the 5 canonical entities (`LegalDocument`, `LegalDocumentVersion`, `LegalProvision`, `LegalProvisionVersion`, `VersionedLegalChunk`) and fail-closed `is_current_law_resolution_eligible()`; and `versioning.py` implements the 6-gate `data/staging/` validation, human CSV review check, rule checksum impact report (via dependency-inverted `RuleChecksumBinding`), canonical promotion, and `v1.0` snapshot bootstrap (`scripts/stage_legal_document_v2.py`), verified offline by `evaluation/corpus_identity_v2.py` across 20 cases (**3/3** `LOCKED` gates PASS). `ingestion/` remains prohibited from importing `retrieval/`, `calculator/`, `decision_support/`, `evaluation/`, `api/`, `agent/`, or `document_analysis/`.
 
 ## Structural audit, 2026-07-14 (historical record)
 

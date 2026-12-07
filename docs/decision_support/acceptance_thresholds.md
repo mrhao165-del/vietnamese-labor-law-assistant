@@ -161,8 +161,8 @@ Khớp chính xác các field của `CaseIntakeMetrics` trong `src/vietnamese_la
 | W13 | `v1_0_snapshot_682_chunks_unchanged` (raw SHA-256 & count giữ nguyên) | `==` | `1.00` | `LOCKED` |
 | W13 | `version_chunk_id_collision_count` (đa phiên bản cùng tọa độ Điều/Khoản) | `==` | `0` | `LOCKED` |
 | W13 | `unreviewed_source_in_canonical_count` | `==` | `0` | `LOCKED` |
-| W14 | `source_resolver_document_accuracy` | `>=` | `0.98` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| W14 | `temporal_provision_version_accuracy` (trên tập temporal có nhãn) | `>=` | `0.98` | `DRAFT_PENDING_OWNER_SIGNOFF` |
+| W14 | `source_resolver_document_accuracy` | `>=` | `0.98` | `LOCKED` |
+| W14 | `temporal_provision_version_accuracy` (trên tập temporal có nhãn) | `>=` | `0.98` | `LOCKED` |
 | W14 | `superseded_effective_mixing_count` (trộn điều hết hiệu lực & đang hiệu lực trong 1 câu trả lời) | `==` | `0` | `LOCKED` |
 | W14 | `dense_sparse_temporal_filter_parity` (cùng tập chunk đủ điều kiện hiệu lực) | `==` | `1.00` | `LOCKED` |
 | W14 | `rule_source_version_mismatch_released` (bắt buộc fail closed `RULE_VERSION_UNAVAILABLE`) | `==` | `0` | `LOCKED` |
@@ -183,7 +183,7 @@ Chủ dự án điền & chuyển trạng thái trong [thresholds_registry.json]
 | `v1.1` | `LOCKED` | `data/evaluation/decision_support/v1_1/` | *(chờ Tuần 4 freeze holdout)* | `82963b9babf5d301f74cca4a4eba9f9b06a59a69` | `project_owner (mrhao165-del)` | `2026-12-06` |
 | `v1.2` | `LOCKED` | `data/evaluation/decision_support/v1_2/` | *(chờ Tuần 8 freeze holdout)* | `6891d0935aff0fc09183a0b2654d8197d8e5baa3` | `project_owner (mrhao165-del)` | `2026-12-06` |
 | `v1.3` | `LOCKED` | `data/evaluation/decision_support/v1_3/` | *(chờ Tuần 12 freeze holdout)* | `f74fb5237d9928d78e590fd4db0d2d1c91705520` | `project_owner (mrhao165-del)` | `2026-12-07` |
-| `v2.0` | `DRAFT_PENDING_OWNER_SIGNOFF` | `data/evaluation/decision_support/v2_0/` | *(chưa freeze)* | *(chưa)* | *(chưa)* | *(chưa)* |
+| `v2.0` | `LOCKED` | `data/evaluation/decision_support/v2_0/` | *(chờ Tuần 16 freeze holdout)* | `968c96badf2c787d0fa72ff7a1fba5e32fe4ef36` | `project_owner (mrhao165-del)` | `2026-12-07` |
 
 ### Bản ghi Pre-registration — Release `v1.1`
 
@@ -205,3 +205,9 @@ Chủ dự án điền & chuyển trạng thái trong [thresholds_registry.json]
 - **Trạng thái:** `LOCKED` (signed off `2026-12-07T08:10:45Z` tại base commit `f74fb5237d9928d78e590fd4db0d2d1c91705520` trước khi triển khai Tuần 9–12 và chạy holdout).
 - **Phạm vi khóa:** Giữ nguyên toàn bộ 14 invariant cứng (`== 0` / `== 1.00`) và phê duyệt 3 ngưỡng định lượng (`timeline_event_extraction_f1 >= 0.85`, `timeline_date_precision_accuracy >= 0.95`, `document_provenance_accuracy >= 0.95`).
 - **Ghi chú holdout dataset:** Bộ fixture `data/evaluation/decision_support/v1_3/` bắt đầu bằng tập nháp chưa freeze (`frozen_final: false`); Tuần 12 sở hữu việc freeze holdout `v1_3` và ghi nhận `dataset_sha256`.
+
+### Bản ghi Pre-registration — Release `v2.0`
+
+- **Trạng thái:** `LOCKED` (signed off `2026-12-07T15:48:30Z` tại base commit `968c96badf2c787d0fa72ff7a1fba5e32fe4ef36` trước khi triển khai Tuần 13–16 và chạy holdout).
+- **Phạm vi khóa:** Giữ nguyên toàn bộ 11 invariant cứng (`== 0` / `== 1.00`) và phê duyệt 2 ngưỡng định lượng Tuần 14 (`source_resolver_document_accuracy >= 0.98`, `temporal_provision_version_accuracy >= 0.98`).
+- **Ghi chú holdout dataset:** Bộ fixture `data/evaluation/decision_support/v2_0/` bắt đầu bằng tập nháp chưa freeze (`frozen_final: false`); Tuần 16 sở hữu việc freeze holdout `v2_0` và ghi nhận `dataset_sha256`.
