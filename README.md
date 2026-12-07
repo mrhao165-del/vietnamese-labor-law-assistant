@@ -35,7 +35,7 @@ strategy, or legal representation.
   microservices.
 - Deterministic Article 20/35 calculator with canonical legal provenance.
 - Claim/citation membership, semantic support checks, and fail-closed output policy.
-- Local SQLite conversation, message, and feedback persistence.
+- Local SQLite conversation, message, feedback, and Case Memory persistence managed via SQLAlchemy 2.0 Core + Alembic (`0001` baseline + `0002` append-only Case Memory tables).
 - Reproducible offline evidence and CPU-only Docker Compose delivery.
 
 ## Current architecture
@@ -71,7 +71,7 @@ Streamable HTTP MCP are not part of the implemented production path. See
 [design evolution](docs/architecture/design_evolution.md) for the boundary between historical
 planning and the current implementation.
 
-## v1.1–v1.2 architecture being introduced
+## v1.1–v1.3 architecture and Case Memory
 
 The frozen v1.0 direct-QA behavior remains implemented by the existing `AgentService`. The chat
 API uses the outer composition `AssistantService -> RequestMode.DIRECT_QA -> existing AgentService`.
@@ -82,8 +82,8 @@ returns the established bounded refusal semantics.
 execution outcome, not an outer request mode. `agent/case_graph.py` implements the finite
 acyclic LangGraph workflow (`normalize_input -> case_intake -> detect_missing_facts ->
 {build_clarification | refine_issues -> evidence_request_skeleton -> optional execute_evidence_plan ->
-optional apply_case_rules -> optional verify_case_claims}`), wired in `api/dependencies.py` with
-`CaseEvidenceExecutor`, `BundleCaseRuleRunner`, and `BundleCaseGuardrailRunner` while keeping
+optional apply_case_rules -> optional verify_case_claims}`), supporting optional multi-turn
+`prior_facts`, `prior_candidate_issues`, and per-reference `source_texts_by_ref` while keeping
 parameterless `CaseGraph()` fail-closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support/` and
 additive `guardrails/` capabilities include typed Case Intake (`enums`, `issues`, `models`,
 `protocols`, `intake`), verified canonical chunk `issue_registry.py`, deterministic
@@ -92,20 +92,27 @@ additive `guardrails/` capabilities include typed Case Intake (`enums`, `issues`
 `evidence_plan.py`, zero-LLM version-ready `DecisionRule` / SHA-256 provenance / application
 modules (`rules.py`, `provenance.py`, `application.py`, `service.py`), deterministic zero-LLM
 `narrative.py`, conditional `DecisionOption` builder (`options.py`), immutable domain-only
-Controlled What-If comparison (`what_if.py`, no dedicated HTTP endpoint), and Guardrail v2
+Controlled What-If comparison (`what_if.py`, no dedicated HTTP endpoint), pure append-only Case Memory
+merge/conflict/projection rules (`case_merge.py`, zero database imports), and Guardrail v2
 (`guardrails/claim_kinds.py`, `guardrails/provenance.py`, `guardrails/verifier_registry.py`,
 `guardrails/decision_support.py` wrapping unchanged `CitationGuardrailService`), paired with
-`agent/case_evidence_executor.py` (`execute_batch()`, `BundleCaseRuleRunner`),
-`agent/case_guardrail_runner.py` (`BundleCaseGuardrailRunner`), evaluation modules
-(`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif}.py`, plus `evaluation/v1_2_review_packets.py` managing the 100-row `v1_2_independent_review_packet.csv` worksheet with project-author pre-review `76 PASS / 14 CORRECTED / 10 NEEDS_DISCUSSION` and separate `v1_2_ai_pre_review_packet.csv`),
-additive fail-closed API fields (`request_mode`, `case_summary` filtered by released claims), and
-6-section `v1.2` React panels (`CaseAnalysisSections`) with fixed non-legal-advice disclaimer. Case
-memory, legal timeline, document analysis, temporal corpus, and additional MCP servers remain
-planned (`v1.3+`). All 18 offline gates and all 3 live CPU LLM performance gates (`gemini-3.1-flash-lite`,
-`8/8` turns, `p50=15893.099 ms <= 30000`, `p95=49818.454 ms <= 60000`, `max_llm_calls=2 <= 3`) pass;
-external independent human review of the 100 draft `v1_2` cases remains open before freezing the `v1.2` holdout set. See the
+SQLAlchemy 2.0 Core + Alembic migrations (`api/db_schema.py`, `alembic/`, `api/case_models.py`,
+`api/case_repository.py`, `api/case_routes.py`), `agent/case_evidence_executor.py`,
+`agent/case_guardrail_runner.py` (per-ref `source_texts_by_ref` isolation across turns), evaluation
+modules (`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif,memory}.py`
+plus `evaluation/v1_2_review_packets.py`), additive fail-closed API fields (`request_mode`, `case_id`,
+`case_summary` filtered by released claims), and 6-section `v1.2` React panels (`CaseAnalysisSections`)
+with fixed non-legal-advice disclaimer. Legal timeline (`v1.3` Week 10), secure document analysis
+(`v1.3` Week 11), temporal corpus (`v2.0`), and additional MCP servers remain planned. Through Week 9
+(`v1.3`), all 5 LOCKED Case Memory & Alembic gates pass (`16/16` offline scenarios); in `v1.2`, all
+18 offline gates and all 3 live CPU LLM gates (`gemini-3.1-flash-lite`, `8/8` turns,
+`p50=15893.099 ms <= 30000`, `p95=49818.454 ms <= 60000`, `max_llm_calls=2 <= 3`) pass, with
+external independent human review of the draft holdout datasets still open before freezing
+`dataset_sha256`. See the
 [Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md),
 [Guardrail v2 provenance ADR](docs/architecture/adr_guardrail_v2_provenance.md),
+[Persistence & Case Memory ADR](docs/architecture/adr_persistence_case_memory.md),
+[v1.3 lockfile manifest](docs/releases/v1_3_lockfile_manifest.json),
 [v1.1 release notes](docs/releases/v1_1_release_notes.md),
 [v1.2 release notes](docs/releases/v1_2_release_notes.md), and
 [v1.1–v2.0 Decision Support specs and roadmap](docs/decision_support/README.md).
@@ -287,7 +294,8 @@ Do not copy the external file into the repository. `.env` and `.env.*` remain ig
 
 - `GET /health` — process liveness.
 - `GET /ready` — corpus, retrieval, reranker, LLM configuration, semantic scorer, and SQLite checks.
-- `POST /api/v1/chat` — finite Agent chat.
+- `POST /api/v1/chat` — finite Agent chat (supports optional `case_id` resume for `CASE_ANALYSIS`).
+- `GET|POST /api/v1/cases`, `GET|DELETE /api/v1/cases/{id}`, `GET /api/v1/cases/{id}/facts`, `POST /api/v1/cases/{id}/facts/correct`, `POST /api/v1/cases/{id}/conversations/{conversation_id}` — append-only Case Memory & cascade delete (`X-Owner-ID` enforced when `DEPLOYMENT_PROFILE=public`).
 - `GET|POST /api/v1/conversations` — local conversation history.
 - `GET /api/v1/conversations/{id}/messages` and `DELETE /api/v1/conversations/{id}`.
 - `PUT /api/v1/messages/{id}/feedback`.

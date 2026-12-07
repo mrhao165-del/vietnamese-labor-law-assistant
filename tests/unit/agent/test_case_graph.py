@@ -866,3 +866,76 @@ async def test_case_graph_optional_week7_guardrail_runner_and_fail_closed_behavi
     ).run(prompt)
     assert blocked_opt_res.reason_code == "GUARDRAIL_V2_BLOCKED"
     assert blocked_opt_res.decision_options == ()
+
+
+@pytest.mark.asyncio
+async def test_case_graph_multiturn_prior_facts_and_source_texts_by_ref() -> None:
+    from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
+        BundleCaseRuleRunner,
+        CaseEvidenceBundle,
+        CaseExecutionTelemetry,
+    )
+    from vietnamese_labor_law_assistant.agent.case_guardrail_runner import BundleCaseGuardrailRunner
+    from vietnamese_labor_law_assistant.decision_support.evidence_plan import EvidencePlan
+    from vietnamese_labor_law_assistant.decision_support.issue_registry import (
+        SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,
+    )
+    from vietnamese_labor_law_assistant.decision_support.service import DecisionSupportRuleService
+    from vietnamese_labor_law_assistant.guardrails.enums import VerificationStatus
+
+    turn1_text = "Tôi ký hợp đồng không xác định thời hạn với công ty."
+    turn1_ref = "user_message:turn-1"
+    prior_fact = _grounded_fact(
+        turn1_text,
+        "không xác định thời hạn",
+        fact_id="CF-1",
+        fact_key="CONTRACT_TYPE",
+        fact_type="ENUM",
+        normalized_value="INDEFINITE",
+        source_ref=turn1_ref,
+    )
+
+    async def _turn2_extract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        # Turn 2 also starts with CF-1 and emits only the new date fact.
+        return CaseIntakeResult(
+            facts=[
+                _grounded_fact(
+                    case_input.source_text,
+                    "2024-03-01",
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_START_DATE",
+                    fact_type="DATE",
+                    normalized_value="2024-03-01",
+                    source_ref=case_input.source_ref,
+                )
+            ],
+            candidate_issues=[],
+        )
+
+    class _StubEvidenceRunner:
+        async def execute(self, plan: EvidencePlan, *, request_id: str) -> CaseEvidenceBundle:
+            return CaseEvidenceBundle(
+                request_id=request_id,
+                plan=plan,
+                collected_chunk_ids=(SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,),
+                telemetry=CaseExecutionTelemetry(tool_count=len(plan.items)),
+                all_required_succeeded=True,
+            )
+
+    graph = CaseGraph(
+        extractor=_ScriptedExtractor(_turn2_extract),
+        evidence_executor=_StubEvidenceRunner(),
+        rule_runner=BundleCaseRuleRunner(DecisionSupportRuleService()),
+        guardrail_runner=BundleCaseGuardrailRunner(),
+    )
+    res = await graph.run(
+        "Ngày bắt đầu hợp đồng là 2024-03-01.",
+        prior_facts=(prior_fact,),
+        prior_candidate_issues=(CandidateIssue(issue_code=IssueCode.CONTRACT_TERM),),
+        source_texts_by_ref={turn1_ref: turn1_text},
+    )
+    assert res.reason_code == "GUARDRAIL_V2_VERIFIED"
+    assert res.guardrail_v2_result is not None
+    assert res.guardrail_v2_result.status is VerificationStatus.SUPPORTED
+    assert len(res.turn_facts) == 1 and res.turn_facts[0].fact_key == "CONTRACT_START_DATE"
+    assert {f.fact_key for f in res.facts} == {"CONTRACT_TYPE", "CONTRACT_START_DATE"}

@@ -9,6 +9,10 @@ import re
 import subprocess
 from pathlib import Path
 
+from vietnamese_labor_law_assistant.evaluation.frozen_evidence import (
+    load_lockfile_supersessions,
+    resolve_lockfile_expected_sha256,
+)
 from vietnamese_labor_law_assistant.evaluation.week12_portfolio import (
     SELECTED_RETRIEVAL_CONFIG,
     select_phase_manifest,
@@ -80,7 +84,12 @@ def validate_secret_and_runtime_policy(root: Path) -> None:
         raise ValueError("\n".join(findings))
 
 
-def validate_week12_files(root: Path, manifest_phase: str = "auto") -> None:
+def validate_week12_files(
+    root: Path,
+    manifest_phase: str = "auto",
+    *,
+    strict_v1_lockfiles: bool = False,
+) -> None:
     result_dir = root / "evaluation/results/week12"
     benchmark = json.loads((result_dir / "benchmark_summary.json").read_text(encoding="utf-8"))
     validate_benchmark_summary(benchmark)
@@ -91,6 +100,13 @@ def validate_week12_files(root: Path, manifest_phase: str = "auto") -> None:
     manifest = json.loads((result_dir / "release_manifest.json").read_text(encoding="utf-8"))
     if manifest["retrieval"]["selected_config"] != SELECTED_RETRIEVAL_CONFIG:
         raise ValueError("release manifest selected configuration changed")
+    supersessions = {} if strict_v1_lockfiles else load_lockfile_supersessions(root)
+    lockfile_targets: dict[str, tuple[Path, str]] = {}
+    for name, digest in manifest["lockfiles"].items():
+        if name == "compose.yaml":
+            continue
+        expected_digest, _ = resolve_lockfile_expected_sha256(name, digest, supersessions)
+        lockfile_targets[name] = (root / name, expected_digest)
     checksum_targets = {
         "corpus": (
             root / manifest["corpus"]["path"],
@@ -100,11 +116,7 @@ def validate_week12_files(root: Path, manifest_phase: str = "auto") -> None:
             root / manifest["evaluation_dataset"]["path"],
             manifest["evaluation_dataset"]["sha256"],
         ),
-        **{
-            name: (root / name, digest)
-            for name, digest in manifest["lockfiles"].items()
-            if name != "compose.yaml"
-        },
+        **lockfile_targets,
         "split_manifest": (
             root / manifest["evaluation_dataset"]["manifest_path"],
             manifest["evaluation_dataset"]["manifest_sha256"],
@@ -117,7 +129,9 @@ def validate_week12_files(root: Path, manifest_phase: str = "auto") -> None:
     selected_name = selected_manifest.name
     if selected_name == "final_release_manifest.json":
         validate_final_candidate_manifest(
-            root, json.loads(selected_manifest.read_text(encoding="utf-8"))
+            root,
+            json.loads(selected_manifest.read_text(encoding="utf-8")),
+            strict_v1_lockfiles=strict_v1_lockfiles,
         )
     elif selected_name == "remediation_manifest.json":
         remediation_manifest_path = selected_manifest
@@ -187,9 +201,13 @@ def main() -> None:
         choices=("auto", "historical", "remediation", "final"),
         default="auto",
     )
+    parser.add_argument(
+        "--strict-v1-lockfiles",
+        action="store_true",
+    )
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    validate_week12_files(root, args.manifest_phase)
+    validate_week12_files(root, args.manifest_phase, strict_v1_lockfiles=args.strict_v1_lockfiles)
     validate_local_links(root)
     validate_secret_and_runtime_policy(root)
     selected = select_phase_manifest(root / "evaluation/results/week12", args.manifest_phase)

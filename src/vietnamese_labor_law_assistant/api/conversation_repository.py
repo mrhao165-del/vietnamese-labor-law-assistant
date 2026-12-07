@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from .db_schema import DatabaseMigrationError, upgrade_database
+
 
 class ConversationRepositoryError(RuntimeError):
     """Raised when the configured runtime database cannot be used safely."""
@@ -24,37 +26,8 @@ class ConversationRepository:
 
     def initialize(self) -> None:
         try:
-            self.database_path.parent.mkdir(parents=True, exist_ok=True)
-            with self._connect() as connection:
-                connection.executescript(
-                    """
-                    CREATE TABLE IF NOT EXISTS conversations (
-                        id TEXT PRIMARY KEY,
-                        title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 120),
-                        created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
-                    );
-                    CREATE TABLE IF NOT EXISTS messages (
-                        id TEXT PRIMARY KEY,
-                        conversation_id TEXT NOT NULL REFERENCES conversations(id)
-                            ON DELETE CASCADE,
-                        role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
-                        content TEXT NOT NULL,
-                        metadata_json TEXT NOT NULL DEFAULT '{}',
-                        created_at TEXT NOT NULL
-                    );
-                    CREATE TABLE IF NOT EXISTS feedback (
-                        message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
-                        value TEXT NOT NULL CHECK(value IN ('up', 'down')),
-                        note TEXT,
-                        created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
-                    );
-                    CREATE INDEX IF NOT EXISTS idx_messages_conversation_created
-                    ON messages(conversation_id, created_at);
-                    """
-                )
-        except (OSError, sqlite3.Error) as exc:
+            upgrade_database(self.database_path)
+        except DatabaseMigrationError as exc:
             raise ConversationRepositoryError("runtime database is unavailable") from exc
 
     def list_conversations(self, limit: int = 50) -> list[dict[str, str]]:

@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "release": "v1.3",
+  "week": 9,
+  "approved_by": "project_owner (mrhao165-del)",
+  "approved_at": "2026-12-07T08:10:45Z",
+  "adr_path": "docs/architecture/adr_persistence_case_memory.md",
+  "historical_manifest": "evaluation/results/week12/final_release_manifest.json",
+  "superseded_lockfiles": {
+    "uv.lock": {
+      "supersedes_sha256": "f7ad9e404480f51e7aaf99e1995949ba65e952d6061bf51bf140dd29872580ca",
+      "active_sha256": "df889f3b71a7a1a2712977cf7f42b3afaa4e7daf0e625c0f752b93534fea940c",
+      "added_dependencies": [
+        "alembic",
+        "sqlalchemy"
+      ],
+      "reason": "Week 9 (v1.3) SQLAlchemy 2.0 Core + Alembic migration foundation per rules_and_governance.md section 5.4."
+    }
+  }
+}

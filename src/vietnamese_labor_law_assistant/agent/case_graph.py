@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
-from typing import Literal, Protocol, TypedDict
+from typing import Any, Literal, Protocol, TypedDict, cast
 
 import structlog
 from langgraph.graph import END, START, StateGraph
@@ -17,6 +18,7 @@ from vietnamese_labor_law_assistant.decision_support.application import (
     CaseRuleEvaluationResult,
     LegalApplication,
 )
+from vietnamese_labor_law_assistant.decision_support.case_merge import merge_turn_intake
 from vietnamese_labor_law_assistant.decision_support.clarification import (
     ClarificationPlan,
     build_clarification_plan,
@@ -139,6 +141,7 @@ class CaseAnalysisResult(BaseModel):
     reason_code: str = Field(default="", max_length=80)
     message: str = Field(min_length=1, max_length=4000)
     facts: tuple[CaseFact, ...] = ()
+    turn_facts: tuple[CaseFact, ...] = ()
     candidate_issues: tuple[CandidateIssue, ...] = ()
     missing_facts: tuple[MissingFactItem, ...] = ()
     refined_issues: tuple[RefinedIssue, ...] = ()
@@ -168,6 +171,10 @@ class CaseAnalysisState(TypedDict, total=False):
     question: str
     normalized_question: str
     previously_asked_fact_keys: list[str]
+    prior_facts: list[CaseFact]
+    prior_candidate_issues: list[CandidateIssue]
+    turn_facts: list[CaseFact]
+    source_texts_by_ref: dict[str, str]
     outcome: str
     status: str
     reason_code: str
@@ -365,16 +372,40 @@ def build_case_graph(
             }
 
         timings = _updated_timings(state, "case_intake", started)
-        if not validated.candidate_issues:
+        turn_facts = list(validated.facts)
+        prior_facts = list(state.get("prior_facts") or ())
+        prior_issues = list(state.get("prior_candidate_issues") or ())
+        if prior_facts or prior_issues:
+            try:
+                merged_intake = merge_turn_intake(prior_facts, prior_issues, validated)
+            except (ValueError, ValidationError) as exc:
+                logger.warning(
+                    "case_graph_intake_failed",
+                    reason_code="CASE_INTAKE_SOURCE_INVALID",
+                    exception_type=type(exc).__name__,
+                )
+                return {
+                    "outcome": "fail_closed",
+                    "reason_code": "CASE_INTAKE_SOURCE_INVALID",
+                    "message": _SAFE_FAIL_MESSAGE,
+                    "llm_call_count": llm_calls,
+                    "node_timings_ms": timings,
+                }
+        else:
+            merged_intake = validated
+
+        if not merged_intake.candidate_issues:
             return {
                 "outcome": "no_supported_issues",
-                "intake_result": validated,
+                "intake_result": merged_intake,
+                "turn_facts": turn_facts,
                 "llm_call_count": llm_calls,
                 "node_timings_ms": timings,
             }
         return {
             "outcome": "has_issues",
-            "intake_result": validated,
+            "intake_result": merged_intake,
+            "turn_facts": turn_facts,
             "llm_call_count": llm_calls,
             "node_timings_ms": timings,
         }
@@ -650,13 +681,35 @@ def build_case_graph(
                 "node_timings_ms": timings,
             }
         try:
-            outcome = guardrail_runner.verify(
-                intake,
-                refined,
-                bundle,
-                rule_eval,
-                source_text=state.get("normalized_question"),
+            normalized_question = state.get("normalized_question")
+            request_id = str(state.get("request_id", "")).strip()
+            current_ref = f"user_message:{request_id}" if request_id else None
+            refs_map = dict(state.get("source_texts_by_ref") or {})
+            if current_ref is not None and isinstance(normalized_question, str):
+                refs_map[current_ref] = normalized_question
+            verify_sig = inspect.signature(guardrail_runner.verify)
+            has_varkw = any(
+                param.kind is inspect.Parameter.VAR_KEYWORD
+                for param in verify_sig.parameters.values()
             )
+            if has_varkw or "source_texts_by_ref" in verify_sig.parameters:
+                outcome = cast(Any, guardrail_runner).verify(
+                    intake,
+                    refined,
+                    bundle,
+                    rule_eval,
+                    source_text=normalized_question,
+                    source_texts_by_ref=refs_map,
+                    current_source_ref=current_ref,
+                )
+            else:
+                outcome = guardrail_runner.verify(
+                    intake,
+                    refined,
+                    bundle,
+                    rule_eval,
+                    source_text=normalized_question,
+                )
         except Exception as exc:
             logger.warning(
                 "case_graph_guardrail_v2_failed",
@@ -884,6 +937,9 @@ class CaseGraph:
         question: str,
         *,
         previously_asked_fact_keys: frozenset[str] = frozenset(),
+        prior_facts: Sequence[CaseFact] = (),
+        prior_candidate_issues: Sequence[CandidateIssue] = (),
+        source_texts_by_ref: Mapping[str, str] | None = None,
     ) -> CaseAnalysisResult:
         """Execute the finite case-analysis DAG once for one user message."""
         request_id = str(uuid.uuid4())
@@ -892,6 +948,9 @@ class CaseGraph:
                 "request_id": request_id,
                 "question": question,
                 "previously_asked_fact_keys": sorted(previously_asked_fact_keys),
+                "prior_facts": list(prior_facts),
+                "prior_candidate_issues": list(prior_candidate_issues),
+                "source_texts_by_ref": dict(source_texts_by_ref) if source_texts_by_ref else {},
                 "status": "",
                 "reason_code": "",
                 "message": "",
@@ -916,6 +975,7 @@ class CaseGraph:
             reason_code=str(completed.get("reason_code") or completed["status"]),
             message=str(completed["message"]),
             facts=tuple(intake.facts) if intake is not None else (),
+            turn_facts=tuple(completed.get("turn_facts", ())),
             candidate_issues=tuple(intake.candidate_issues) if intake is not None else (),
             missing_facts=report.missing_facts if report is not None else (),
             refined_issues=tuple(completed.get("refined_issues", ())),

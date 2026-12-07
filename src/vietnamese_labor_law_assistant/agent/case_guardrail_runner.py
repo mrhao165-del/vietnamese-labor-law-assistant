@@ -273,6 +273,8 @@ class BundleCaseGuardrailRunner:
         rule_evaluation: CaseRuleEvaluationResult,
         *,
         source_text: str | None = None,
+        source_texts_by_ref: Mapping[str, str] | None = None,
+        current_source_ref: str | None = None,
     ) -> CaseGuardrailRunOutcome:
         """Build read-only GuardrailV2Context and verify generated claims fail-closed."""
         calc_outputs, calc_records = _extract_calculator_records(evidence_bundle)
@@ -348,10 +350,17 @@ class BundleCaseGuardrailRunner:
             )
             for app in rule_evaluation.applications
         )
-        source_texts = {}
-        if source_text is not None and intake.facts:
-            for ref in {f.source_ref for f in intake.facts}:
-                source_texts[ref] = source_text
+        source_texts: dict[str, str] = (
+            dict(source_texts_by_ref) if source_texts_by_ref is not None else {}
+        )
+        if source_text is not None:
+            if current_source_ref is not None:
+                source_texts[current_source_ref] = source_text
+            elif intake.facts:
+                distinct_refs = {fact.source_ref for fact in intake.facts}
+                if len(distinct_refs) == 1:
+                    only_ref = next(iter(distinct_refs))
+                    source_texts.setdefault(only_ref, source_text)
 
         v2_context = GuardrailV2Context(
             facts=fact_records,

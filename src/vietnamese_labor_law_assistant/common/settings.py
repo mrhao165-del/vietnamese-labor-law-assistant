@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     agent_max_retrieval_top_k: int = Field(default=5, ge=1, le=10)
     agent_tool_output_max_chars: int = Field(default=12000, ge=256, le=100000)
     app_db_path: Path = Path("data/runtime/app.sqlite3")
+    deployment_profile: Literal["local", "public"] = "local"
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:8080"
     api_max_page_size: int = Field(default=50, ge=1, le=100)
 

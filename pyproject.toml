@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "alembic>=1.14.0,<2",
     "bm25s>=0.3.9",
     "fastapi>=0.139.0",
     "flagembedding>=1.4.0",
@@ -20,6 +21,7 @@ dependencies = [
     "python-dateutil>=2.9.0.post0,<3",
     "python-docx>=1.2.0",
     "qdrant-client>=1.18.0",
+    "sqlalchemy>=2.0.36,<3",
     "structlog>=26.1.0",
     "torch>=2.13.0",
     "transformers>=4.44,<5",
@@ -77,6 +79,7 @@ line-ending = "auto"
 pythonVersion = "3.11"
 typeCheckingMode = "basic"
 include = [
+    "alembic",
     "src",
     "scripts",
     "tests",

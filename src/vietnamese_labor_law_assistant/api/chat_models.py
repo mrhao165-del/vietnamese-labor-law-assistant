@@ -12,6 +12,7 @@ class ChatRequest(BaseModel):
 
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
+    case_id: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("question")
     @classmethod
@@ -203,6 +204,7 @@ class ChatResponse(BaseModel):
 
     request_id: str
     conversation_id: str
+    case_id: str | None = None
     user_message_id: str
     assistant_message_id: str
     answer: str

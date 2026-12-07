@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Annotated, Literal, cast
+
+from fastapi import Depends, HTTPException, Request
 
 from vietnamese_labor_law_assistant.agent.assistant_service import AssistantService
 from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
@@ -40,7 +43,9 @@ from vietnamese_labor_law_assistant.mcp_clients.legal_retrieval import LegalRetr
 from vietnamese_labor_law_assistant.retrieval import factory as retrieval_factory
 from vietnamese_labor_law_assistant.retrieval.embeddings import BgeM3EmbeddingProvider
 
+from .case_repository import CaseRepository, CaseRepositoryError
 from .conversation_repository import ConversationRepository
+from .db_schema import DatabaseMigrationError, current_database_revision
 
 PRODUCTION_RETRIEVAL_MODES = retrieval_factory.PRODUCTION_RETRIEVAL_MODES
 ensure_supported_production_retrieval_mode = (
@@ -143,3 +148,37 @@ def get_conversation_repository() -> ConversationRepository:
     repository = ConversationRepository(get_settings().app_db_path)
     repository.initialize()
     return repository
+
+
+@lru_cache(maxsize=1)
+def get_case_repository() -> CaseRepository:
+    settings = get_settings()
+    repository = CaseRepository(
+        settings.app_db_path,
+        deployment_profile=settings.deployment_profile,
+    )
+    repository.initialize()
+    return repository
+
+
+def resolve_case_repository(
+    request: Request,
+    repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+) -> CaseRepository:
+    """Resolve CaseRepository honoring test overrides and per-app database paths."""
+    override = request.app.dependency_overrides.get(get_case_repository)
+    if override is not None:
+        return cast(CaseRepository, override())
+    profile: Literal["local", "public"] = getattr(
+        request.app.state, "deployment_profile", get_settings().deployment_profile
+    )
+    try:
+        case_repo = CaseRepository(
+            repository.database_path,
+            deployment_profile=profile,
+        )
+        if current_database_revision(repository.database_path) != "0002_case_memory_tables":
+            case_repo.initialize()
+        return case_repo
+    except (DatabaseMigrationError, CaseRepositoryError) as exc:
+        raise HTTPException(status_code=503, detail="CASE_MEMORY_UNAVAILABLE") from exc

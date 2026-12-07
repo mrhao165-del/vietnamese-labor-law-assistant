@@ -274,3 +274,107 @@ def test_bundle_case_guardrail_runner_verifies_bundle_immutably_and_blocks_adver
     assert len(opt_gen.received_options) >= 1
     assert opt_out.decision_options == opt_gen.received_options
     assert any(c.kind is ClaimKind.OPTION for c in opt_out.verification.released_claims)
+
+
+def test_bundle_case_guardrail_runner_isolates_multiturn_source_texts_by_ref() -> None:
+    canonical = CanonicalSourceRegistry(CANONICAL_CLAUSES_PATH)
+    msg1 = "Tôi làm hợp đồng không xác định thời hạn tại công ty."
+    msg2 = "Ngày bắt đầu làm việc của tôi là 2024-03-01 theo hợp đồng."
+    ref1 = "user_message:req-t1"
+    ref2 = "user_message:req-t2"
+
+    fact1 = CaseFact(
+        fact_id="CF-1",
+        fact_key="CONTRACT_TYPE",
+        fact_type="ENUM",
+        raw_value="không xác định thời hạn",
+        normalized_value="INDEFINITE",
+        assertion_mode=AssertionMode.EXPLICIT,
+        verification_status=FactVerificationStatus.UNVERIFIED,
+        source_type=SourceType.USER_MESSAGE,
+        source_ref=ref1,
+        source_span=SourceSpan(
+            start_offset=msg1.index("không xác định thời hạn"),
+            end_offset=msg1.index("không xác định thời hạn") + len("không xác định thời hạn"),
+            text="không xác định thời hạn",
+        ),
+    )
+    fact2 = CaseFact(
+        fact_id="CF-MEM-0001",
+        fact_key="CONTRACT_START_DATE",
+        fact_type="DATE",
+        raw_value="2024-03-01",
+        normalized_value="2024-03-01",
+        assertion_mode=AssertionMode.EXPLICIT,
+        verification_status=FactVerificationStatus.UNVERIFIED,
+        source_type=SourceType.USER_MESSAGE,
+        source_ref=ref2,
+        source_span=SourceSpan(
+            start_offset=msg2.index("2024-03-01"),
+            end_offset=msg2.index("2024-03-01") + len("2024-03-01"),
+            text="2024-03-01",
+        ),
+    )
+    intake = CaseIntakeResult(
+        facts=[fact1, fact2],
+        candidate_issues=[CandidateIssue(issue_code=IssueCode.CONTRACT_TERM)],
+    )
+    missing_report = detect_missing_facts(intake)
+    refined = [
+        RefinedIssue(
+            issue_code=IssueCode.CONTRACT_TERM,
+            status=RefinedIssueStatus.ACTIVE,
+            supporting_fact_ids=("CF-1", "CF-MEM-0001"),
+            rationale_code="ALL_CRITICAL_FACTS_SATISFIED",
+        )
+    ]
+    plan = build_evidence_plan(intake, refined)
+    from vietnamese_labor_law_assistant.decision_support.issue_registry import (
+        SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,
+    )
+
+    bundle = CaseEvidenceBundle(
+        request_id="req-t2",
+        plan=plan,
+        collected_chunk_ids=(SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,),
+        telemetry=CaseExecutionTelemetry(tool_count=1, retrieval_call_count=1),
+        all_required_succeeded=True,
+    )
+    rule_eval = DecisionSupportRuleService(canonical_registry=canonical).evaluate_case(
+        intake,
+        refined,
+        missing_fact_report=missing_report,
+        retrieved_evidence=[SOURCE_CHUNK_ARTICLE_20_CLAUSE_1],
+    )
+    runner = BundleCaseGuardrailRunner(canonical_registry=canonical)
+
+    # Exact per-ref source_texts_by_ref validates both Turn 1 and Turn 2 spans cleanly.
+    ok_out = runner.verify(
+        intake,
+        refined,
+        bundle,
+        rule_eval,
+        source_text=msg2,
+        source_texts_by_ref={ref1: msg1, ref2: msg2},
+        current_source_ref=ref2,
+    )
+    assert ok_out.verification.status is VerificationStatus.SUPPORTED
+    assert not any(
+        GuardrailV2ReasonCode.FACT_SOURCE_TEXT_MISMATCH in c.reason_codes
+        for c in ok_out.verification.claims
+    )
+
+    # Tampered Turn-1 source text fails closed with FACT_SOURCE_TEXT_MISMATCH.
+    bad_out = runner.verify(
+        intake,
+        refined,
+        bundle,
+        rule_eval,
+        source_text=msg2,
+        source_texts_by_ref={ref1: msg2, ref2: msg2},
+        current_source_ref=ref2,
+    )
+    assert any(
+        GuardrailV2ReasonCode.FACT_SOURCE_TEXT_MISMATCH in c.reason_codes
+        for c in bad_out.verification.claims
+    )

@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Protocol, cast
 
 import structlog
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +22,11 @@ from pydantic import ValidationError
 from vietnamese_labor_law_assistant.agent.assistant_service import AssistantService
 from vietnamese_labor_law_assistant.common.logging import configure_logging, question_preview
 from vietnamese_labor_law_assistant.common.settings import Settings, get_settings
+from vietnamese_labor_law_assistant.decision_support.case_merge import (
+    CaseStatus,
+    project_active_intake_result,
+)
+from vietnamese_labor_law_assistant.decision_support.models import CandidateIssue, CaseFact
 from vietnamese_labor_law_assistant.generation.models import (
     ErrorResponse,
     QueryRequest,
@@ -35,6 +41,15 @@ from vietnamese_labor_law_assistant.retrieval.errors import RetrievalError
 from vietnamese_labor_law_assistant.retrieval.models import SearchRequest
 from vietnamese_labor_law_assistant.retrieval.service import LegalRetriever
 
+from .case_models import CaseResponse
+from .case_repository import (
+    CaseNotFoundError,
+    CaseOwnershipError,
+    CaseRepository,
+    CaseRepositoryError,
+    CaseValidationError,
+)
+from .case_routes import create_case_router
 from .chat_models import (
     ChatRequest,
     ChatResponse,
@@ -53,6 +68,7 @@ from .dependencies import (
     get_rag_service,
     get_store,
     readiness,
+    resolve_case_repository,
 )
 from .public_mapper import (
     case_summary_for,
@@ -90,6 +106,156 @@ class SemanticScorerLifecycle(Protocol):
     def warmup(self) -> None: ...
 
 
+def _http_for_case_repo_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, CaseNotFoundError):
+        return HTTPException(status_code=404, detail="CASE_NOT_FOUND")
+    if isinstance(exc, CaseOwnershipError):
+        return HTTPException(status_code=403, detail="CASE_OWNERSHIP_FORBIDDEN")
+    if isinstance(exc, CaseValidationError):
+        return HTTPException(status_code=422, detail="INVALID_CASE_PAYLOAD")
+    return HTTPException(status_code=503, detail="CASE_MEMORY_UNAVAILABLE")
+
+
+def _load_active_case_context(
+    case_repo: CaseRepository,
+    *,
+    requested_case_id: str | None,
+    conversation_id: str | None,
+    owner_id: str | None,
+) -> tuple[
+    CaseResponse | None,
+    tuple[CaseFact, ...],
+    tuple[CandidateIssue, ...],
+    dict[str, str],
+    frozenset[str],
+]:
+    try:
+        active_case: CaseResponse | None = None
+        if requested_case_id is not None:
+            active_case = case_repo.get_case(requested_case_id, owner_id=owner_id)
+        elif conversation_id is not None:
+            active_case = case_repo.find_case_for_conversation(conversation_id, owner_id=owner_id)
+        if active_case is None:
+            return None, (), (), {}, frozenset()
+        active_revs = case_repo.list_fact_revisions(
+            active_case.id, active_only=True, owner_id=owner_id
+        )
+        prior_issues = case_repo.latest_candidate_issues(active_case.id, owner_id=owner_id)
+        prior_intake = project_active_intake_result(active_revs, ())
+        source_texts = case_repo.load_source_texts_by_ref(active_case.id, owner_id=owner_id)
+        case_asked = case_repo.list_asked_fact_keys(active_case.id, owner_id=owner_id)
+        return active_case, tuple(prior_intake.facts), prior_issues, source_texts, case_asked
+    except (CaseNotFoundError, CaseOwnershipError, CaseValidationError, CaseRepositoryError) as exc:
+        raise _http_for_case_repo_error(exc) from exc
+
+
+def _build_assistant_run_kwargs(
+    service: AssistantService,
+    *,
+    previously_asked: frozenset[str],
+    prior_facts: Sequence[CaseFact],
+    prior_candidate_issues: Sequence[CandidateIssue],
+    source_texts_by_ref: Mapping[str, str],
+) -> dict[str, Any]:
+    run_sig = inspect.signature(service.run)
+    has_varkw = any(
+        param.kind is inspect.Parameter.VAR_KEYWORD for param in run_sig.parameters.values()
+    )
+    kwargs: dict[str, Any] = {"include_trace": True}
+    optional_args: dict[str, Any] = {
+        "previously_asked_fact_keys": previously_asked,
+        "prior_facts": prior_facts,
+        "prior_candidate_issues": prior_candidate_issues,
+        "source_texts_by_ref": source_texts_by_ref,
+    }
+    for name, value in optional_args.items():
+        if value and (has_varkw or name in run_sig.parameters):
+            kwargs[name] = value
+    return kwargs
+
+
+def _persist_case_turn(
+    case_repo: CaseRepository,
+    *,
+    active_case: CaseResponse | None,
+    conversation_id: str,
+    question: str,
+    request_id: str,
+    final_status: str,
+    case_analysis: Any,
+    case_summary: Any,
+    had_prior_context: bool,
+    owner_id: str | None,
+) -> str:
+    try:
+        if active_case is None:
+            resolved_case = case_repo.create_case(
+                question[:120],
+                owner_id=owner_id,
+                conversation_id=conversation_id,
+            )
+        else:
+            case_repo.link_conversation(active_case.id, conversation_id, owner_id=owner_id)
+            resolved_case = active_case
+
+        facts_to_append = (
+            case_analysis.turn_facts
+            if (had_prior_context or case_analysis.turn_facts)
+            else case_analysis.facts
+        )
+        if facts_to_append:
+            case_repo.append_fact_revisions(resolved_case.id, facts_to_append, owner_id=owner_id)
+
+        if case_analysis.status.value == "CLARIFICATION_REQUIRED":
+            case_status = CaseStatus.CLARIFYING
+        elif (
+            case_analysis.guardrail_v2_result is not None
+            or case_analysis.status.value == "EVIDENCE_SKELETON_READY"
+        ):
+            case_status = CaseStatus.ANALYZED
+        else:
+            case_status = CaseStatus.OPEN
+
+        issue_snapshots: list[dict[str, Any]] = []
+        if case_analysis.refined_issues:
+            for item in case_analysis.refined_issues:
+                issue_snapshots.append(
+                    {
+                        "issue_code": item.issue_code.value,
+                        "status": item.status.value,
+                        "payload": item.model_dump(mode="json"),
+                    }
+                )
+        else:
+            for candidate in case_analysis.candidate_issues:
+                issue_snapshots.append(
+                    {
+                        "issue_code": candidate.issue_code.value,
+                        "status": "CANDIDATE",
+                        "payload": {},
+                    }
+                )
+
+        asked_keys = (
+            list(case_summary.fields_needed)
+            if (case_summary is not None and final_status == "CLARIFICATION_REQUIRED")
+            else []
+        )
+        case_repo.record_analysis_run(
+            resolved_case.id,
+            request_id=request_id,
+            status=case_analysis.status.value,
+            asked_fact_keys=asked_keys,
+            summary=case_summary.model_dump(mode="json") if case_summary is not None else {},
+            issue_snapshots=issue_snapshots,
+            case_status=case_status,
+            owner_id=owner_id,
+        )
+        return resolved_case.id
+    except (CaseNotFoundError, CaseOwnershipError, CaseValidationError, CaseRepositoryError) as exc:
+        raise _http_for_case_repo_error(exc) from exc
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -115,6 +281,7 @@ def create_app(
         yield
 
     app = FastAPI(title="Vietnamese Labor Law AI Assistant", version="0.2.0", lifespan=lifespan)
+    app.state.deployment_profile = active_settings.deployment_profile
     ensure_supported_production_retrieval_mode(active_settings)
     origins = [
         item.strip() for item in active_settings.cors_allowed_origins.split(",") if item.strip()
@@ -202,6 +369,8 @@ def create_app(
             content={"ready": ready_state, "checks": checks},
         )
 
+    app.include_router(create_case_router())
+
     @app.post(
         "/api/v1/chat", response_model=ChatResponse, responses={503: {"model": ErrorResponse}}
     )
@@ -209,6 +378,8 @@ def create_app(
         payload: ChatRequest,
         service: Annotated[AssistantService, Depends(get_assistant_service)],
         repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+        case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> ChatResponse:
         question = " ".join(payload.question.split())
         if not question:
@@ -222,24 +393,38 @@ def create_app(
                 raise HTTPException(status_code=404, detail="CONVERSATION_NOT_FOUND") from exc
         else:
             conversation = None
+        active_case, prior_facts, prior_issues, source_texts_by_ref, case_asked = (
+            _load_active_case_context(
+                case_repo,
+                requested_case_id=payload.case_id,
+                conversation_id=conversation["id"] if conversation is not None else None,
+                owner_id=owner_id,
+            )
+        )
         # AssistantService selects the outer mode; direct QA stays owned by AgentService.
         previously_asked = (
             previously_asked_fact_keys_from_messages(repository.messages(conversation["id"]))
             if conversation is not None
             else frozenset()
+        ) | case_asked
+        run_kwargs = _build_assistant_run_kwargs(
+            service,
+            previously_asked=previously_asked,
+            prior_facts=prior_facts,
+            prior_candidate_issues=prior_issues,
+            source_texts_by_ref=source_texts_by_ref,
         )
-        assistant_result = (
-            await service.run(
-                question,
-                include_trace=True,
-                previously_asked_fact_keys=previously_asked,
-            )
-            if previously_asked
-            else await service.run(question, include_trace=True)
-        )
+        assistant_result = await service.run(question, **run_kwargs)
         result = assistant_result.agent_result
         if result.workflow_verification.get("status") != "PASS":
             raise HTTPException(status_code=503, detail="AGENT_WORKFLOW_UNAVAILABLE")
+        if (
+            assistant_result.request_mode is not None
+            and assistant_result.request_mode.value == "CASE_ANALYSIS"
+            and active_settings.deployment_profile == "public"
+            and not (owner_id or "").strip()
+        ):
+            raise HTTPException(status_code=403, detail="CASE_OWNERSHIP_FORBIDDEN")
         if conversation is None:
             conversation = repository.create_conversation(question[:120])
         try:
@@ -276,11 +461,32 @@ def create_app(
             pipeline_version = "v1.1-case-intake-clarification"
         else:
             pipeline_version = "week11-agent-guardrail"
+        user_metadata = (
+            {"source_ref": f"user_message:{result.request_id}"}
+            if request_mode_value == "CASE_ANALYSIS"
+            else {}
+        )
+        user = repository.add_message(conversation["id"], "user", question, user_metadata)
+        persisted_case_id: str | None = None
+        if request_mode_value == "CASE_ANALYSIS" and assistant_result.case_analysis is not None:
+            persisted_case_id = _persist_case_turn(
+                case_repo,
+                active_case=active_case,
+                conversation_id=conversation["id"],
+                question=question,
+                request_id=result.request_id,
+                final_status=result.status.value,
+                case_analysis=assistant_result.case_analysis,
+                case_summary=case_summary,
+                had_prior_context=bool(prior_facts or prior_issues),
+                owner_id=owner_id,
+            )
         metadata = {
             "router_decision": result.router_decision,
             "planned_tools": [item.value for item in result.planned_tools],
             "route": public_route,
             "request_mode": request_mode_value,
+            "case_id": persisted_case_id,
             "case_summary": case_summary.model_dump(mode="json") if case_summary else None,
             "final_status": result.status.value,
             "citations": [item.model_dump(mode="json") for item in citations],
@@ -294,11 +500,11 @@ def create_app(
             "latency_ms": result.latency_ms,
             "pipeline_version": pipeline_version,
         }
-        user = repository.add_message(conversation["id"], "user", question, {})
         assistant = repository.add_message(conversation["id"], "assistant", answer_text, metadata)
         return ChatResponse(
             request_id=result.request_id,
             conversation_id=conversation["id"],
+            case_id=persisted_case_id,
             user_message_id=user["id"],
             assistant_message_id=assistant["id"],
             answer=answer_text,

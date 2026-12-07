@@ -1,6 +1,6 @@
 # Đặc tả Kỹ thuật Giai đoạn C (`v1.3` — Tuần 9–12): Migrations, Case Memory, Legal Timeline & Secure Document Analysis
 
-> **Trạng thái:** `PLANNED` (phụ thuộc hoàn tất Exit Gate Giai đoạn B `v1.2`).
+> **Trạng thái:** Tuần 9 (`IMPLEMENTED` *offline* — **5/5** cổng `LOCKED` `PASS` trên `16/16` kịch bản, ADR [adr_persistence_case_memory.md](../architecture/adr_persistence_case_memory.md), lockfile manifest [v1_3_lockfile_manifest.json](../releases/v1_3_lockfile_manifest.json)); Tuần 10–12 `PLANNED`.
 > **Mục tiêu phát hành `v1.3`:** Đưa trạng thái vụ việc thành **Structured Case Memory** có lịch sử migration (SQLAlchemy 2.0 Core + Alembic), xây dựng **Legal Timeline** nhận thức độ chính xác ngày, và bổ sung **Secure Document Analysis** (`document_analysis/`) với trust boundary riêng cho file người dùng upload.
 
 ---

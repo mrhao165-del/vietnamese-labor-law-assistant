@@ -5,11 +5,12 @@ from __future__ import annotations
 import inspect
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol, cast
 
 from pydantic import BaseModel, ConfigDict
 
+from vietnamese_labor_law_assistant.decision_support.models import CandidateIssue, CaseFact
 from vietnamese_labor_law_assistant.guardrails.enums import VerificationStatus
 from vietnamese_labor_law_assistant.guardrails.models import VerificationResult
 
@@ -49,15 +50,27 @@ async def _invoke_case_runner(
     runner: CaseAnalysisRunner,
     question: str,
     previously_asked_fact_keys: frozenset[str],
+    prior_facts: Sequence[CaseFact] = (),
+    prior_candidate_issues: Sequence[CandidateIssue] = (),
+    source_texts_by_ref: Mapping[str, str] | None = None,
 ) -> CaseAnalysisResult:
-    if previously_asked_fact_keys:
-        signature = inspect.signature(runner.run)
-        if "previously_asked_fact_keys" in signature.parameters or any(
-            param.kind is inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values()
-        ):
-            return await cast(Any, runner).run(
-                question, previously_asked_fact_keys=previously_asked_fact_keys
-            )
+    signature = inspect.signature(runner.run)
+    has_varkw = any(
+        param.kind is inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values()
+    )
+    kwargs: dict[str, Any] = {}
+    if previously_asked_fact_keys and (
+        has_varkw or "previously_asked_fact_keys" in signature.parameters
+    ):
+        kwargs["previously_asked_fact_keys"] = previously_asked_fact_keys
+    if prior_facts and (has_varkw or "prior_facts" in signature.parameters):
+        kwargs["prior_facts"] = prior_facts
+    if prior_candidate_issues and (has_varkw or "prior_candidate_issues" in signature.parameters):
+        kwargs["prior_candidate_issues"] = prior_candidate_issues
+    if source_texts_by_ref and (has_varkw or "source_texts_by_ref" in signature.parameters):
+        kwargs["source_texts_by_ref"] = source_texts_by_ref
+    if kwargs:
+        return await cast(Any, runner).run(question, **kwargs)
     return await runner.run(question)
 
 
@@ -82,6 +95,9 @@ class AssistantService:
         *,
         include_trace: bool = False,
         previously_asked_fact_keys: frozenset[str] = frozenset(),
+        prior_facts: Sequence[CaseFact] = (),
+        prior_candidate_issues: Sequence[CandidateIssue] = (),
+        source_texts_by_ref: Mapping[str, str] | None = None,
     ) -> AssistantResult:
         """Return a typed fail-closed result without reimplementing direct-QA behavior."""
 
@@ -99,7 +115,12 @@ class AssistantService:
             return AssistantResult(request_mode=mode, agent_result=result)
         if mode is RequestMode.CASE_ANALYSIS:
             case_result = await _invoke_case_runner(
-                self.case_graph, question, previously_asked_fact_keys
+                self.case_graph,
+                question,
+                previously_asked_fact_keys,
+                prior_facts=prior_facts,
+                prior_candidate_issues=prior_candidate_issues,
+                source_texts_by_ref=source_texts_by_ref,
             )
             return AssistantResult(
                 request_mode=mode,

@@ -96,3 +96,12 @@ def test_final_manifest_rejects_historical_manifest_substitution() -> None:
     }
     with pytest.raises(ValueError, match="invalid final release manifest phase"):
         validate_final_candidate_manifest(ROOT, historical)
+
+
+def test_final_manifest_strict_v1_lockfiles_rejects_superseded_uv_lock() -> None:
+    manifest = json.loads(
+        (ROOT / "evaluation/results/week12/final_release_manifest.json").read_text(encoding="utf-8")
+    )
+    validate_final_candidate_manifest(ROOT, manifest, strict_v1_lockfiles=False)
+    with pytest.raises(ValueError, match="uv.lock"):
+        validate_final_candidate_manifest(ROOT, manifest, strict_v1_lockfiles=True)

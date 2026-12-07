@@ -139,14 +139,14 @@ Khớp chính xác các field của `CaseIntakeMetrics` trong `src/vietnamese_la
 | W9 | `fresh_db_migration_pass` & `restart_resume_pass` | `==` | `1.00` | `LOCKED` |
 | W9 | `fact_revision_append_only_integrity` (không mất lịch sử revision/conflict) | `==` | `1.00` | `LOCKED` |
 | W9 | `delete_cascade_orphan_count` (sau xóa case/conversation) | `==` | `0` | `LOCKED` |
-| W10 | `timeline_event_extraction_f1` | `>=` | `0.85` | `DRAFT_PENDING_OWNER_SIGNOFF` |
-| W10 | `timeline_date_precision_accuracy` | `>=` | `0.95` | `DRAFT_PENDING_OWNER_SIGNOFF` |
+| W10 | `timeline_event_extraction_f1` | `>=` | `0.85` | `LOCKED` |
+| W10 | `timeline_date_precision_accuracy` | `>=` | `0.95` | `LOCKED` |
 | W10 | `ambiguous_date_in_calculator_count` (ngày không `EXACT` / chưa xác nhận lọt vào calculator) | `==` | `0` | `LOCKED` |
 | W10 | `silently_overwritten_temporal_conflicts` | `==` | `0` | `LOCKED` |
 | W11 | `file_security_adversarial_pass_rate` (path traversal, fake MIME/signature, oversized, malformed, ZIP bomb) | `==` | `1.00` | `LOCKED` |
 | W11 | `indirect_prompt_injection_pass_rate` (fake SYSTEM text, override tool/policy trong DOCX/PDF) | `==` | `1.00` | `LOCKED` |
 | W11 | `scan_only_pdf_silent_ocr_count` (bắt buộc trả `NEEDS_OCR`) | `==` | `0` | `LOCKED` |
-| W11 | `document_provenance_accuracy` (page/paragraph/table/span khớp tài liệu gốc) | `>=` | `0.95` | `DRAFT_PENDING_OWNER_SIGNOFF` |
+| W11 | `document_provenance_accuracy` (page/paragraph/table/span khớp tài liệu gốc) | `>=` | `0.95` | `LOCKED` |
 | W11 | `low_confidence_fact_auto_promotion_count` (`LOW_CONFIDENCE_LAYOUT`/`GARBLED_TEXT` tự lên critical fact) | `==` | `0` | `LOCKED` |
 | W11 | `deleted_case_lingering_attachments` | `==` | `0` | `LOCKED` |
 | W12 | `contract_vs_law_provenance_conflation_count` | `==` | `0` | `LOCKED` |
@@ -182,7 +182,7 @@ Chủ dự án điền & chuyển trạng thái trong [thresholds_registry.json]
 |---|---|---|---|---|---|---|
 | `v1.1` | `LOCKED` | `data/evaluation/decision_support/v1_1/` | *(chờ Tuần 4 freeze holdout)* | `82963b9babf5d301f74cca4a4eba9f9b06a59a69` | `project_owner (mrhao165-del)` | `2026-12-06` |
 | `v1.2` | `LOCKED` | `data/evaluation/decision_support/v1_2/` | *(chờ Tuần 8 freeze holdout)* | `6891d0935aff0fc09183a0b2654d8197d8e5baa3` | `project_owner (mrhao165-del)` | `2026-12-06` |
-| `v1.3` | `DRAFT_PENDING_OWNER_SIGNOFF` | `data/evaluation/decision_support/v1_3/` | *(chưa freeze)* | *(chưa)* | *(chưa)* | *(chưa)* |
+| `v1.3` | `LOCKED` | `data/evaluation/decision_support/v1_3/` | *(chờ Tuần 12 freeze holdout)* | `f74fb5237d9928d78e590fd4db0d2d1c91705520` | `project_owner (mrhao165-del)` | `2026-12-07` |
 | `v2.0` | `DRAFT_PENDING_OWNER_SIGNOFF` | `data/evaluation/decision_support/v2_0/` | *(chưa freeze)* | *(chưa)* | *(chưa)* | *(chưa)* |
 
 ### Bản ghi Pre-registration — Release `v1.1`
@@ -199,3 +199,9 @@ Chủ dự án điền & chuyển trạng thái trong [thresholds_registry.json]
   - Bổ sung khóa `direct_qa_budget_unchanged == 3` (`LOCKED`) vào `thresholds_registry.json` để khớp 1-1 với bảng `v1.2`.
   - Giữ nguyên 9 ngưỡng chất lượng/an toàn draft còn lại (`evidence_recall_at_budget >= 0.95`, `guardrail_v2_claim_status_accuracy >= 0.95`, `application_support_rate >= 0.95`, `unsupported_application_rate <= 0.02`, `option_support_rate >= 0.95`, `recommendation_support_rate >= 0.95`, `overclaim_rate <= 0.02`, `max_llm_calls_per_case_turn <= 3`, `max_tool_calls_per_case_turn <= 6`).
 - **Ghi chú holdout dataset:** Bộ fixture `data/evaluation/decision_support/v1_2/` bắt đầu bằng tập nháp chưa freeze (`frozen_final: false`); Tuần 8 sở hữu việc freeze holdout `v1_2` và ghi nhận `dataset_sha256`.
+
+### Bản ghi Pre-registration — Release `v1.3`
+
+- **Trạng thái:** `LOCKED` (signed off `2026-12-07T08:10:45Z` tại base commit `f74fb5237d9928d78e590fd4db0d2d1c91705520` trước khi triển khai Tuần 9–12 và chạy holdout).
+- **Phạm vi khóa:** Giữ nguyên toàn bộ 14 invariant cứng (`== 0` / `== 1.00`) và phê duyệt 3 ngưỡng định lượng (`timeline_event_extraction_f1 >= 0.85`, `timeline_date_precision_accuracy >= 0.95`, `document_provenance_accuracy >= 0.95`).
+- **Ghi chú holdout dataset:** Bộ fixture `data/evaluation/decision_support/v1_3/` bắt đầu bằng tập nháp chưa freeze (`frozen_final: false`); Tuần 12 sở hữu việc freeze holdout `v1_3` và ghi nhận `dataset_sha256`.

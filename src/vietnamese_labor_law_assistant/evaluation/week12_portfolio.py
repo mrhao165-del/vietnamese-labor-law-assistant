@@ -10,6 +10,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from vietnamese_labor_law_assistant.evaluation.frozen_evidence import (
+    load_lockfile_supersessions,
+    resolve_lockfile_expected_sha256,
+)
+
 PORTFOLIO_SCHEMA_VERSION = "1.0"
 SELECTED_RETRIEVAL_CONFIG = "R2_H2_C10_O5_L512_B1"
 PHASE_MANIFEST_NAMES = {
@@ -91,7 +96,12 @@ def select_phase_manifest(result_dir: Path, phase: str = "auto") -> Path:
     return path
 
 
-def validate_final_candidate_manifest(root: Path, manifest: Mapping[str, Any]) -> None:
+def validate_final_candidate_manifest(
+    root: Path,
+    manifest: Mapping[str, Any],
+    *,
+    strict_v1_lockfiles: bool = False,
+) -> None:
     """Validate current candidate inputs without mutating historical phase evidence."""
 
     if manifest.get("phase") != "POST_ROUND3_FINAL_RELEASE_CANDIDATE":
@@ -101,10 +111,14 @@ def validate_final_candidate_manifest(root: Path, manifest: Mapping[str, Any]) -
     checksums = manifest.get("checksums")
     if not isinstance(checksums, Mapping):
         raise ValueError("final release manifest checksums must be an object")
+    supersessions = {} if strict_v1_lockfiles else load_lockfile_supersessions(root)
     for relative_path, expected in checksums.items():
         if not isinstance(relative_path, str) or not isinstance(expected, str):
             raise ValueError("final release manifest checksum entry is invalid")
-        if sha256_file(root / relative_path) != expected:
+        expected_digest, _ = resolve_lockfile_expected_sha256(
+            relative_path, expected, supersessions
+        )
+        if sha256_file(root / relative_path) != expected_digest:
             raise ValueError(f"final release manifest checksum mismatch: {relative_path}")
     thresholds = manifest.get("guardrail_thresholds")
     if thresholds != {"lower": 0.35, "high": 0.75}:
