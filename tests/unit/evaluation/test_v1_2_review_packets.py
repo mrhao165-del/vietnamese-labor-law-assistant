@@ -21,6 +21,7 @@ from vietnamese_labor_law_assistant.evaluation.v1_2_review_packets import (
     INDEPENDENT_PACKET_FILENAME,
     METADATA_FILENAME,
     generate_v1_2_review_packets,
+    summarize_v1_2_review_packet,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -298,3 +299,145 @@ def test_verify_v1_2_release_summary_evaluates_live_pass_fail_blocked_and_not_ru
     assert code == 0
     assert summary_blocked["live_eval_status"] == "LIVE_EVAL_BLOCKED"
     assert summary_blocked["live_checks_passed"] is None
+
+
+def test_review_packet_preserves_project_author_rows_and_rejects_invalid_reviews(
+    tmp_path: Path,
+) -> None:
+    dataset_dir = _copy_v1_2_datasets(tmp_path / "v1_2_reviewed")
+    generate_v1_2_review_packets(dataset_dir, checked_at_utc="2026-12-07T07:35:00Z")
+
+    ind_path = dataset_dir / INDEPENDENT_PACKET_FILENAME
+    with ind_path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        fieldnames = list(reader.fieldnames or [])
+        rows = list(reader)
+
+    for idx, row in enumerate(rows):
+        decision = "CORRECTED" if idx == 0 else ("NEEDS_DISCUSSION" if idx == 1 else "PASS")
+        row["human_decision"] = decision
+        row["reviewer_name"] = "Gia Hao Dang"
+        row["reviewer_role"] = "Project author - AI-assisted evaluation review approver"
+        row["reviewed_at"] = "2026-12-07T14:35:00+07:00"
+        row["evidence_note"] = "Project author pre-review recorded."
+
+    with ind_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+    meta = generate_v1_2_review_packets(dataset_dir, checked_at_utc="2026-12-07T07:35:00Z")
+    assert meta["review_status"] == "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW"
+    assert meta["frozen_final"] is False
+    assert meta["human_validated"] is False
+    assert meta["dataset_sha256"] is None
+    assert meta["review_packet_summary"] == {
+        "status": "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW",
+        "total_rows": 100,
+        "blank_rows": 0,
+        "filled_rows": 100,
+        "independent_valid_rows": 0,
+        "project_author_rows": 100,
+        "decision_counts": {"CORRECTED": 1, "NEEDS_DISCUSSION": 1, "PASS": 98},
+    }
+    assert meta["ai_pre_review_summary"]["independent_human_validated_cases"] == 0
+    checked = generate_v1_2_review_packets(
+        dataset_dir, check_only=True, checked_at_utc="2026-12-07T07:35:00Z"
+    )
+    assert checked["review_packet_summary"] == meta["review_packet_summary"]
+
+    # Independent external human review counts toward independent_valid_rows.
+    partial_ind = summarize_v1_2_review_packet(
+        [
+            {
+                "review_id": "V12-HR-001",
+                "human_decision": "PASS",
+                "reviewer_name": "Nguyen Thi Minh",
+                "reviewer_role": "External legal counsel",
+                "reviewed_at": "2026-12-08T09:00:00+07:00",
+                "evidence_note": "Verified against Art 20.1.",
+            },
+            {
+                "review_id": "V12-HR-002",
+                "human_decision": "",
+                "reviewer_name": "",
+                "reviewer_role": "",
+                "reviewed_at": "",
+                "evidence_note": "",
+            },
+        ]
+    )
+    assert partial_ind["status"] == "PARTIALLY_REVIEWED"
+    assert partial_ind["independent_valid_rows"] == 1
+
+    # Full independent review sets INDEPENDENT_REVIEW_RECORDED status.
+    full_ind = summarize_v1_2_review_packet(
+        [
+            {
+                "review_id": "V12-HR-001",
+                "human_decision": "PASS",
+                "reviewer_name": "Nguyen Thi Minh",
+                "reviewer_role": "External legal counsel",
+                "reviewed_at": "2026-12-08T09:00:00+07:00",
+                "evidence_note": "Verified against Art 20.1.",
+            }
+        ]
+    )
+    assert full_ind["status"] == "INDEPENDENT_REVIEW_RECORDED"
+    assert full_ind["independent_valid_rows"] == 1
+
+    # Reject empty packet, incomplete row, AI reviewer, invalid decision, bad timestamp.
+    with pytest.raises(ValueError, match="contains no rows"):
+        summarize_v1_2_review_packet([])
+    with pytest.raises(ValueError, match="reviewer_name is required"):
+        summarize_v1_2_review_packet(
+            [
+                {
+                    "review_id": "V12-HR-001",
+                    "human_decision": "PASS",
+                    "reviewer_name": "",
+                    "reviewer_role": "External legal counsel",
+                    "reviewed_at": "2026-12-08T09:00:00+07:00",
+                    "evidence_note": "ok",
+                }
+            ]
+        )
+    with pytest.raises(ValueError, match="human_decision must be"):
+        summarize_v1_2_review_packet(
+            [
+                {
+                    "review_id": "V12-HR-001",
+                    "human_decision": "APPROVE",
+                    "reviewer_name": "Nguyen Thi Minh",
+                    "reviewer_role": "External legal counsel",
+                    "reviewed_at": "2026-12-08T09:00:00+07:00",
+                    "evidence_note": "ok",
+                }
+            ]
+        )
+    with pytest.raises(ValueError, match="AI/machine review"):
+        summarize_v1_2_review_packet(
+            [
+                {
+                    "review_id": "V12-HR-001",
+                    "human_decision": "PASS",
+                    "reviewer_name": "AI Assistant",
+                    "reviewer_role": "Reviewer",
+                    "reviewed_at": "2026-12-08T09:00:00+07:00",
+                    "evidence_note": "ok",
+                }
+            ]
+        )
+    with pytest.raises(ValueError, match="ISO-8601"):
+        summarize_v1_2_review_packet(
+            [
+                {
+                    "review_id": "V12-HR-001",
+                    "human_decision": "PASS",
+                    "reviewer_name": "Nguyen Thi Minh",
+                    "reviewer_role": "External legal counsel",
+                    "reviewed_at": "not-a-timestamp",
+                    "evidence_note": "ok",
+                }
+            ]
+        )

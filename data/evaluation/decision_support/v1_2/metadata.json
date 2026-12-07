@@ -4,9 +4,9 @@
   "purpose": "Weeks 5-8 unfrozen evaluation cases covering EvidencePlan, DecisionRules, Guardrail v2, DecisionOptions, and Controlled What-If awaiting independent human review.",
   "frozen_final": false,
   "human_validated": false,
-  "review_status": "AI_PRE_REVIEWED_PENDING_INDEPENDENT_HUMAN_REVIEW",
+  "review_status": "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW",
   "dataset_sha256": null,
-  "draft_bundle_sha256": "93628c66fd0349b2c9b44933993d8df7357e8074fe28f6f75aaed6381b8e1c37",
+  "draft_bundle_sha256": "62a087cfda27eb9b6e236bd737645b77a9fab0c8cde19d0b1c49fad13c1c1e0f",
   "total_case_count": 100,
   "datasets": [
     {
@@ -14,7 +14,7 @@
       "filename": "week5_evidence_plan_cases.jsonl",
       "case_count": 12,
       "frozen_final": false,
-      "sha256": "7c8dc77e1c839d363cf479045efc5dc70a868932ffc18b9c06b50fa730a5e3bf"
+      "sha256": "6ae4c949468ab53c51877e0882277a1607d2eeb934920bc3c7ac74aed271c779"
     },
     {
       "week": 6,
@@ -28,7 +28,7 @@
       "filename": "week7_guardrail_v2_cases.jsonl",
       "case_count": 36,
       "frozen_final": false,
-      "sha256": "6d253f8d093fa8d5154fc050f28a42d5ddd3b11c0e7116d4d8d599c9cad01ac4"
+      "sha256": "81d3289ac2bcef18cc20b8660c023fa161f493001afd73aa0e90b2e0fae1cc7f"
     },
     {
       "week": 8,
@@ -39,10 +39,23 @@
     }
   ],
   "independent_review_packet_path": "data/evaluation/decision_support/v1_2/v1_2_independent_review_packet.csv",
-  "independent_review_packet_sha256": "01e8f7be9ea380b235531140020e1a142e8f33504074197c3dfb91fdbcf53ca5",
+  "independent_review_packet_sha256": "adaa501708d81996111dacf1199728b4571bd57d00bb59a15386534007082d15",
   "ai_pre_review_packet_path": "data/evaluation/decision_support/v1_2/v1_2_ai_pre_review_packet.csv",
-  "ai_pre_review_packet_sha256": "31e937684d184e56b935a2e5a6d4fb66d0db49a8e6ac513c1044937f62644a26",
+  "ai_pre_review_packet_sha256": "ce74fa6596279f26b5c11adeaeaa285ee494050c1359912c406c90c3d5ad64d2",
   "source_chunks_sha256": "62d4f98ba376260231663c779824651f60b82c0f968244ace95e478d20dbbcd3",
+  "review_packet_summary": {
+    "status": "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW",
+    "total_rows": 100,
+    "blank_rows": 0,
+    "filled_rows": 100,
+    "independent_valid_rows": 0,
+    "project_author_rows": 100,
+    "decision_counts": {
+      "CORRECTED": 14,
+      "NEEDS_DISCUSSION": 10,
+      "PASS": 76
+    }
+  },
   "ai_pre_review_summary": {
     "total_cases": 100,
     "passed_cases": 80,
@@ -50,7 +63,7 @@
     "flagged_cases": 0,
     "non_adversarial_errors": [],
     "independent_human_validated_cases": 0,
-    "note": "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; all 100 official independent human review rows remain blank pending external review."
+    "note": "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; official review worksheet reflects project-author pre-review only (0 independent external human reviews recorded)."
   },
   "record_requirements": [
     "Week 5: EvidencePlan dedup, calculator-first order, tight budget, and adversarial blocking",

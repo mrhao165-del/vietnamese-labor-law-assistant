@@ -1,6 +1,6 @@
 # Release Notes — `v1.2` (Phase B: Evidence Plan, Decision Rules, Guardrail v2, Options & What-If)
 
-> **Status:** `OFFLINE_AND_LIVE_GATES_PASS_HUMAN_REVIEW_PENDING` (all Week 5–8 code, runtime API/Frontend wiring, **18/18** offline gates, and **3/3** live CPU LLM performance gates on `gemini-3.1-flash-lite` pass; **independent human review** of the 100 draft `v1_2` cases remains open before holdout freeze — blank review packet and separate AI pre-review cross-check packet are prepared under `data/evaluation/decision_support/v1_2/`).
+> **Status:** `OFFLINE_AND_LIVE_GATES_PASS_HUMAN_REVIEW_PENDING` (all Week 5–8 code, runtime API/Frontend wiring, **18/18** offline gates, and **3/3** live CPU LLM performance gates on `gemini-3.1-flash-lite` pass; project-author AI-assisted pre-review is recorded across all **100** draft `v1_2` cases — `76 PASS`, `14 CORRECTED`, `10 NEEDS_DISCUSSION` with the `14` draft JSONL revisions applied and archived at `3ef8468` — while **external independent human/legal review** remains open before formal holdout freeze).
 >
 > **Product positioning & corpus scope:** This assistant supports structured legal-information lookup and **conditional decision support** over the repository's local Vietnamese Labour Code 2019 snapshot (`labor_law.docx`, 682 clauses / 220 articles, snapshot `2026-07-10`) and deterministic Article 20/35 rules. It is not a law firm, provides no professional legal advice or binding legal ruling, never presents strong unilateral verdicts or fabricated odds, and marks user-submitted facts as `UNVERIFIED`.
 
@@ -38,10 +38,10 @@
   - `case_analysis_cpu_p50_latency_ms`: `15893.099 ms` (`<= 30000` **PASS**; `full_pipeline_only: 15893.099 ms`)
   - `case_analysis_cpu_p95_latency_ms`: `49818.454 ms` (`<= 60000` **PASS**; `full_pipeline_only: 21038.794 ms`)
   - `max_llm_calls_per_case_turn`: `2` logical calls (`<= 3` **PASS**; `max_sdk_llm_calls_including_retries: 2`, `max_tool_calls_per_case_turn: 4 <= 6`)
-- **Review packets generated (`100` draft `v1_2` cases — `PENDING_HUMAN_REVIEW`):**
-  - Blank official packet for independent human reviewers: [v1_2_independent_review_packet.csv](../../data/evaluation/decision_support/v1_2/v1_2_independent_review_packet.csv) (`100` rows `V12-HR-001..100`, all 5 reviewer columns blank — zero AI spoofing).
+- **Review packets (`100` draft `v1_2` cases — `PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW`):**
+  - Worksheet with recorded project-author pre-review: [v1_2_independent_review_packet.csv](../../data/evaluation/decision_support/v1_2/v1_2_independent_review_packet.csv) (`100` rows `V12-HR-001..100` signed by `Gia Hao Dang` as `Project author - AI-assisted evaluation review approver`: **`76 PASS`**, **`14 CORRECTED`** applied to `week5_evidence_plan_cases.jsonl` and `week7_guardrail_v2_cases.jsonl` with pre-revision archive at `3ef8468`, **`10 NEEDS_DISCUSSION`**, **`0 REJECTED`**). Per `review_policy.py`, `independent_valid_rows == 0`.
   - Separate automated AI canonical cross-check packet: [v1_2_ai_pre_review_packet.csv](../../data/evaluation/decision_support/v1_2/v1_2_ai_pre_review_packet.csv) (`100` rows `V12-AI-001..100`, `80` clean canonical checks + `20` expected adversarial negative fixtures, `flagged_cases == 0`, explicitly labeled `NOT independent human review`).
   - Manifest [metadata.json](../../data/evaluation/decision_support/v1_2/metadata.json) preserves `frozen_final: false`, `human_validated: false`, `dataset_sha256: null`.
 - **Remaining open items before formal holdout freeze:**
-  1. Independent human review of all **100** draft `v1_2` cases using `v1_2_independent_review_packet.csv` before freezing (`frozen_final: true`) and setting `dataset_sha256` inside [thresholds_registry.json](../decision_support/thresholds_registry.json).
+  1. External independent human/legal review of all **100** draft `v1_2` cases (resolving the `10` `NEEDS_DISCUSSION` policy/boundary questions) before freezing (`frozen_final: true`) and setting `dataset_sha256` inside [thresholds_registry.json](../decision_support/thresholds_registry.json).
   2. Optional live browser UI E2E smoke check on the running Docker CPU stack.

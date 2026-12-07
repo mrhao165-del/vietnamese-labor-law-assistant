@@ -27,6 +27,11 @@ from .case_decision_rules import load_decision_rule_eval_cases
 from .case_evidence_plan import load_evidence_plan_eval_cases
 from .case_guardrail_v2 import load_guardrail_v2_eval_cases
 from .case_options_whatif import load_options_whatif_eval_cases
+from .review_policy import (
+    HUMAN_DECISIONS,
+    independent_human_review_errors,
+    reviewer_is_independent_human,
+)
 
 DEFAULT_V1_2_DATASET_DIR = Path("data/evaluation/decision_support/v1_2")
 
@@ -49,6 +54,13 @@ INDEPENDENT_PACKET_HEADER: tuple[str, ...] = (
     "referenced_chunk_ids",
     "expected_summary",
     "notes",
+    "human_decision",
+    "reviewer_name",
+    "reviewer_role",
+    "reviewed_at",
+    "evidence_note",
+)
+REVIEW_COLUMNS: tuple[str, ...] = (
     "human_decision",
     "reviewer_name",
     "reviewer_role",
@@ -221,6 +233,91 @@ def _display_path(path: Path, root: Path) -> str:
         return path.as_posix()
 
 
+def _load_existing_review_columns(
+    path: Path,
+) -> dict[tuple[str, str], tuple[str, str, str, str, str]]:
+    if not path.is_file():
+        return {}
+    preserved: dict[tuple[str, str], tuple[str, str, str, str, str]] = {}
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        for raw_row in csv.DictReader(handle):
+            review_id = (raw_row.get("review_id") or "").strip()
+            case_id = (raw_row.get("case_id") or "").strip()
+            if review_id and case_id:
+                preserved[(review_id, case_id)] = (
+                    raw_row.get("human_decision") or "",
+                    raw_row.get("reviewer_name") or "",
+                    raw_row.get("reviewer_role") or "",
+                    raw_row.get("reviewed_at") or "",
+                    raw_row.get("evidence_note") or "",
+                )
+    return preserved
+
+
+def summarize_v1_2_review_packet(rows: Sequence[Mapping[str, str]]) -> dict[str, Any]:
+    """Validate and summarize recorded review columns across the 100-row v1_2 worksheet."""
+    total_rows = len(rows)
+    if total_rows == 0:
+        raise ValueError("v1_2 review packet contains no rows")
+
+    blank_rows = 0
+    filled_rows = 0
+    independent_valid_rows = 0
+    project_author_rows = 0
+    decision_counts: dict[str, int] = {}
+
+    for index, raw_row in enumerate(rows, start=1):
+        row = {key: (value or "") for key, value in raw_row.items() if key is not None}
+        review_id = row.get("review_id", "").strip() or f"row-{index}"
+        if all(not row.get(col, "").strip() for col in REVIEW_COLUMNS):
+            blank_rows += 1
+            continue
+
+        filled_rows += 1
+        for col in REVIEW_COLUMNS:
+            if not row.get(col, "").strip():
+                raise ValueError(f"{review_id}: {col} is required")
+
+        decision = row["human_decision"].strip().upper()
+        if decision not in HUMAN_DECISIONS:
+            raise ValueError(
+                f"{review_id}: human_decision must be one of {sorted(HUMAN_DECISIONS)}"
+            )
+        decision_counts[decision] = decision_counts.get(decision, 0) + 1
+
+        if not reviewer_is_independent_human(row["reviewer_name"]):
+            raise ValueError(f"{review_id}: reviewer_name identifies AI/machine review")
+
+        try:
+            datetime.fromisoformat(row["reviewed_at"].strip().replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"{review_id}: reviewed_at must use ISO-8601 format") from exc
+
+        if independent_human_review_errors(row):
+            project_author_rows += 1
+        else:
+            independent_valid_rows += 1
+
+    if filled_rows == 0:
+        status = "BLANK_PENDING_REVIEW"
+    elif independent_valid_rows == total_rows:
+        status = "INDEPENDENT_REVIEW_RECORDED"
+    elif filled_rows == total_rows and project_author_rows > 0:
+        status = "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW"
+    else:
+        status = "PARTIALLY_REVIEWED"
+
+    return {
+        "status": status,
+        "total_rows": total_rows,
+        "blank_rows": blank_rows,
+        "filled_rows": filled_rows,
+        "independent_valid_rows": independent_valid_rows,
+        "project_author_rows": project_author_rows,
+        "decision_counts": dict(sorted(decision_counts.items())),
+    }
+
+
 def generate_v1_2_review_packets(
     v1_2_dir: Path,
     *,
@@ -242,8 +339,10 @@ def generate_v1_2_review_packets(
     else:
         timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     root = Path.cwd().resolve()
+    existing_reviews = _load_existing_review_columns(v1_2_dir / INDEPENDENT_PACKET_FILENAME)
 
     independent_rows: list[list[Any]] = []
+    ind_dict_rows: list[dict[str, str]] = []
     ai_rows: list[list[Any]] = []
     dataset_entries: list[dict[str, Any]] = []
     non_adversarial_errors: list[str] = []
@@ -340,24 +439,29 @@ def generate_v1_2_review_packets(
 
             review_id = f"V12-HR-{row_index:03d}"
             ai_id = f"V12-AI-{row_index:03d}"
-            independent_rows.append(
-                [
-                    review_id,
-                    week,
-                    filename,
-                    case_id,
-                    category,
-                    tags_str,
-                    ";".join(rules_seen),
-                    ";".join(chunks_seen),
-                    _summarize_expected(week, raw_row),
-                    notes,
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                ]
+            review_values = existing_reviews.get((review_id, case_id), ("", "", "", "", ""))
+            ind_row_values = [
+                review_id,
+                week,
+                filename,
+                case_id,
+                category,
+                tags_str,
+                ";".join(rules_seen),
+                ";".join(chunks_seen),
+                _summarize_expected(week, raw_row),
+                notes,
+                *review_values,
+            ]
+            independent_rows.append(ind_row_values)
+            ind_dict_rows.append(
+                dict(
+                    zip(
+                        INDEPENDENT_PACKET_HEADER,
+                        (str(value) for value in ind_row_values),
+                        strict=True,
+                    )
+                )
             )
             ai_rows.append(
                 [
@@ -379,6 +483,33 @@ def generate_v1_2_review_packets(
                 ]
             )
             row_index += 1
+
+    review_summary = summarize_v1_2_review_packet(ind_dict_rows)
+    review_status_map = {
+        "BLANK_PENDING_REVIEW": "AI_PRE_REVIEWED_PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW": (
+            "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW"
+        ),
+        "INDEPENDENT_REVIEW_RECORDED": "INDEPENDENT_HUMAN_REVIEW_RECORDED_READY_FOR_FREEZE",
+        "PARTIALLY_REVIEWED": "PARTIALLY_REVIEWED_PENDING_INDEPENDENT_REVIEW",
+    }
+    review_status = review_status_map[review_summary["status"]]
+    if review_summary["status"] == "BLANK_PENDING_REVIEW":
+        ai_note = (
+            "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; all 100 "
+            "official independent human review rows remain blank pending external review."
+        )
+    elif review_summary["independent_valid_rows"] == 0:
+        ai_note = (
+            "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; official "
+            "review worksheet reflects project-author pre-review only (0 independent external "
+            "human reviews recorded)."
+        )
+    else:
+        ai_note = (
+            "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; independent "
+            "human review counts are tracked separately in review_packet_summary."
+        )
 
     independent_csv_text = _render_csv(INDEPENDENT_PACKET_HEADER, independent_rows)
     ai_csv_text = _render_csv(AI_PACKET_HEADER, ai_rows)
@@ -404,7 +535,7 @@ def generate_v1_2_review_packets(
         ),
         "frozen_final": not all_frozen_false,
         "human_validated": False,
-        "review_status": "AI_PRE_REVIEWED_PENDING_INDEPENDENT_HUMAN_REVIEW",
+        "review_status": review_status,
         "dataset_sha256": None,
         "draft_bundle_sha256": draft_bundle_sha256,
         "total_case_count": len(independent_rows),
@@ -414,17 +545,15 @@ def generate_v1_2_review_packets(
         "ai_pre_review_packet_path": _display_path(ai_path, root),
         "ai_pre_review_packet_sha256": ai_sha256,
         "source_chunks_sha256": calculate_file_sha256(canonical_path),
+        "review_packet_summary": review_summary,
         "ai_pre_review_summary": {
             "total_cases": len(ai_rows),
             "passed_cases": passed_cases,
             "adversarial_negative_cases": adversarial_cases,
             "flagged_cases": flagged_cases,
             "non_adversarial_errors": non_adversarial_errors,
-            "independent_human_validated_cases": 0,
-            "note": (
-                "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; all 100 "
-                "official independent human review rows remain blank pending external review."
-            ),
+            "independent_human_validated_cases": review_summary["independent_valid_rows"],
+            "note": ai_note,
         },
         "record_requirements": [
             (

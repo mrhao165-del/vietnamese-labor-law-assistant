@@ -97,13 +97,13 @@ Controlled What-If comparison (`what_if.py`, no dedicated HTTP endpoint), and Gu
 `guardrails/decision_support.py` wrapping unchanged `CitationGuardrailService`), paired with
 `agent/case_evidence_executor.py` (`execute_batch()`, `BundleCaseRuleRunner`),
 `agent/case_guardrail_runner.py` (`BundleCaseGuardrailRunner`), evaluation modules
-(`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif}.py`, plus `evaluation/v1_2_review_packets.py` preparing the 100-row blank `v1_2_independent_review_packet.csv` and separate `v1_2_ai_pre_review_packet.csv`),
+(`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif}.py`, plus `evaluation/v1_2_review_packets.py` managing the 100-row `v1_2_independent_review_packet.csv` worksheet with project-author pre-review `76 PASS / 14 CORRECTED / 10 NEEDS_DISCUSSION` and separate `v1_2_ai_pre_review_packet.csv`),
 additive fail-closed API fields (`request_mode`, `case_summary` filtered by released claims), and
 6-section `v1.2` React panels (`CaseAnalysisSections`) with fixed non-legal-advice disclaimer. Case
 memory, legal timeline, document analysis, temporal corpus, and additional MCP servers remain
 planned (`v1.3+`). All 18 offline gates and all 3 live CPU LLM performance gates (`gemini-3.1-flash-lite`,
 `8/8` turns, `p50=15893.099 ms <= 30000`, `p95=49818.454 ms <= 60000`, `max_llm_calls=2 <= 3`) pass;
-independent human review of the 100 draft `v1_2` cases remains open before freezing the `v1.2` holdout set. See the
+external independent human review of the 100 draft `v1_2` cases remains open before freezing the `v1.2` holdout set. See the
 [Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md),
 [Guardrail v2 provenance ADR](docs/architecture/adr_guardrail_v2_provenance.md),
 [v1.1 release notes](docs/releases/v1_1_release_notes.md),
