@@ -16,7 +16,7 @@ from vietnamese_labor_law_assistant.decision_support.issue_registry import (
     IssueRegistry,
     default_issue_registry,
 )
-from vietnamese_labor_law_assistant.decision_support.issues import RefinedIssue
+from vietnamese_labor_law_assistant.decision_support.issues import IssueCode, RefinedIssue
 from vietnamese_labor_law_assistant.decision_support.missing_facts import MissingFactReport
 from vietnamese_labor_law_assistant.decision_support.models import CaseIntakeResult
 from vietnamese_labor_law_assistant.decision_support.provenance import (
@@ -25,6 +25,10 @@ from vietnamese_labor_law_assistant.decision_support.provenance import (
     RuleProvenanceError,
     RuleProvenanceValidationReport,
     validate_decision_rules_provenance,
+)
+from vietnamese_labor_law_assistant.decision_support.rule_resolver import (
+    DecisionRuleResolutionResult,
+    DecisionRuleResolver,
 )
 from vietnamese_labor_law_assistant.decision_support.rules import (
     DecisionRuleRegistry,
@@ -48,6 +52,7 @@ class DecisionSupportRuleService:
             default_decision_rule_registry() if rule_registry is None else rule_registry
         )
         self.issue_registry = default_issue_registry() if issue_registry is None else issue_registry
+        self.rule_resolver = DecisionRuleResolver(self.rule_registry)
         self.require_retrieved_evidence = require_retrieved_evidence
         self.provenance_report: RuleProvenanceValidationReport | None = None
         if verify_provenance_on_init:
@@ -84,4 +89,20 @@ class DecisionSupportRuleService:
             as_of_date=as_of_date,
             provision_versions=provision_versions,
             provenance_verified=bool(self.provenance_report and self.provenance_report.valid),
+        )
+
+    def resolve_rules_for_issue(
+        self,
+        issue_code: IssueCode,
+        *,
+        as_of_date: date,
+        active_provisions: Sequence[ProvisionVersionSnapshot],
+        require_explicit_provision_version_id: bool = False,
+    ) -> DecisionRuleResolutionResult:
+        """Resolve compatible REVIEWED_ACTIVE DecisionRules for an issue at as_of_date."""
+        return self.rule_resolver.resolve_for_issue(
+            issue_code,
+            as_of_date=as_of_date,
+            active_provisions=active_provisions,
+            require_explicit_provision_version_id=require_explicit_provision_version_id,
         )

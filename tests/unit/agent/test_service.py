@@ -1388,3 +1388,76 @@ def test_guardrail_evidence_reuses_guardrail_service_registry(
                 "calculator_result": {"responses": []},
             }
         )
+
+
+@pytest.mark.asyncio
+async def test_retrieval_ambiguous_document_routes_to_clarification_required() -> None:
+    ambiguous_with_summary = {
+        "ok": False,
+        "data": None,
+        "error": {
+            "code": "AMBIGUOUS_DOCUMENT",
+            "message": "Multiple documents match article 35.",
+            "retryable": False,
+            "details": {
+                "candidate_documents_summary": (
+                    "vn_bll_2019 (45/2019/QH14); vn_bll_partial (99/2026/QH15)"
+                )
+            },
+        },
+        "meta": {"tool": "get_article", "schema_version": "1.0", "request_id": "req-amb-1"},
+    }
+    output = RouterOutput(
+        intent=AgentIntent.RETRIEVAL_ONLY,
+        confidence=1,
+        rationale_code="ARTICLE_LOOKUP",
+        requested_operation="get_article",
+        tool_plan=[
+            PlannedToolCall(
+                call_id="art-35",
+                tool_name=ToolName.GET_ARTICLE,
+                arguments={"article_number": 35},
+                sequence=1,
+            )
+        ],
+    )
+
+    class _UnusedGenerator(FakeGenerator):
+        async def generate(
+            self,
+            question: str,
+            retrieval_result: dict[str, Any] | None,
+            calculator_result: dict[str, Any] | None,
+        ) -> AgentAnswerDraft:
+            del question, retrieval_result, calculator_result
+            raise AssertionError("generator should not be called on AMBIGUOUS_DOCUMENT")
+
+    res = await service(
+        output,
+        retrieval=FakeGateway({ToolName.GET_ARTICLE.value: ambiguous_with_summary}),
+        generator=_UnusedGenerator(),
+    ).run("Điều 35 quy định gì?")
+    assert res.status is WorkflowStatus.CLARIFICATION_REQUIRED
+    assert res.clarification_question is not None
+    assert "vn_bll_2019 (45/2019/QH14)" in res.clarification_question
+    assert "vn_bll_partial (99/2026/QH15)" in res.clarification_question
+    assert res.answer == res.clarification_question
+
+    ambiguous_without_summary = {
+        "ok": False,
+        "data": None,
+        "error": {
+            "code": "AMBIGUOUS_DOCUMENT",
+            "message": "Multiple documents match article 35.",
+            "retryable": False,
+        },
+        "meta": {"tool": "get_article", "schema_version": "1.0", "request_id": "req-amb-2"},
+    }
+    res_fallback = await service(
+        output,
+        retrieval=FakeGateway({ToolName.GET_ARTICLE.value: ambiguous_without_summary}),
+        generator=_UnusedGenerator(),
+    ).run("Điều 35 quy định gì?")
+    assert res_fallback.status is WorkflowStatus.CLARIFICATION_REQUIRED
+    assert res_fallback.clarification_question is not None
+    assert "văn bản pháp luật" in res_fallback.clarification_question

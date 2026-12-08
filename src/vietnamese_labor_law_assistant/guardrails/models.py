@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import date
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from .enums import ReasonCode, VerificationStatus
@@ -22,6 +25,11 @@ class EvidenceContext(BaseModel):
     clause_number: int | None = Field(default=None, gt=0)
     point_label: str | None = None
     point_labels: list[str] = Field(default_factory=list)
+    document_id: str | None = None
+    document_version_id: str | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    version_status: Literal["EFFECTIVE", "SUPERSEDED", "DRAFT", "PARTIALLY_AMENDED"] | None = None
     source_kind: str = "retrieval"
     origin_call_ids: list[str] = Field(default_factory=list)
     origin_tool_names: list[str] = Field(default_factory=list)

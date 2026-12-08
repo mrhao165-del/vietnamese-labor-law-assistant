@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 from vietnamese_labor_law_assistant.decision_support.rules import SHA256_ARTICLE_35_CLAUSE_1
@@ -195,3 +196,112 @@ def test_release_gate_blocks_broken_provenance_even_if_verifier_claims_supported
         if spoofing_kind is ClaimKind.APPLICATION:
             assert res.unsupported_application_claim_count == 1
             assert GuardrailV2ReasonCode.APPLICATION_CLAIM_BLOCKED.value in res.warnings
+
+
+def test_cross_claim_stale_version_mixing_and_draft_are_blocked() -> None:
+    canonical = CanonicalSourceRegistry(CANONICAL_PATH)
+    ch = canonical.get("ll_6af59ba448952c1c927978713d34d984")
+    assert ch is not None
+
+    class _OverlapScorer:
+        def score(self, claim: str, evidence: str) -> float:
+            del claim, evidence
+            return 0.90
+
+    svc = DecisionSupportGuardrailService(
+        CitationGuardrailService(canonical, scorer=_OverlapScorer())
+    )
+    ev_old = EvidenceContext(
+        chunk_id=ch.chunk_id,
+        content=ch.content,
+        article_number=35,
+        clause_number=1,
+        point_label="a",
+        point_labels=list(ch.point_labels),
+        document_id="labor_law",
+        document_version_id="labor_law@2021-01-01",
+        effective_from=date(2021, 1, 1),
+        effective_to=date(2027, 1, 1),
+        version_status="SUPERSEDED",
+    )
+    ev_new = EvidenceContext(
+        chunk_id=ch.chunk_id,
+        content=ch.content,
+        article_number=35,
+        clause_number=1,
+        point_label="a",
+        point_labels=list(ch.point_labels),
+        document_id="labor_law",
+        document_version_id="labor_law@2027-01-01",
+        effective_from=date(2027, 1, 1),
+        effective_to=None,
+        version_status="EFFECTIVE",
+    )
+    ref_old = CanonicalLawRef(
+        chunk_id=ch.chunk_id,
+        article_number=35,
+        clause_number=1,
+        point_label="a",
+        content_sha256=SHA256_ARTICLE_35_CLAUSE_1,
+        document_version_id="labor_law@2021-01-01",
+        version_status="SUPERSEDED",
+    )
+    ref_new = CanonicalLawRef(
+        chunk_id=ch.chunk_id,
+        article_number=35,
+        clause_number=1,
+        point_label="a",
+        content_sha256=SHA256_ARTICLE_35_CLAUSE_1,
+        document_version_id="labor_law@2027-01-01",
+        version_status="EFFECTIVE",
+    )
+
+    # Single claim with old version is blocked when queried at 2027-06-01
+    c_old = TypedClaim(
+        claim_id="CLM-OLD",
+        kind=ClaimKind.LEGAL,
+        text="Điểm a khoản 1 Điều 35 quy định báo trước ít nhất 45 ngày.",
+        provenance_refs=(ref_old,),
+    )
+    out_of_win = svc.verify_claims(
+        [c_old],
+        GuardrailV2Context(evidence_contexts=(ev_old,), as_of_date=date(2027, 6, 1)),
+    )
+    assert out_of_win.failed_closed is True
+    assert GuardrailV2ReasonCode.VERSION_NOT_EFFECTIVE_AT_DATE in out_of_win.claims[0].reason_codes
+
+    # Single-version historical query passes cleanly within window
+    hist_ok = svc.verify_claims(
+        [c_old],
+        GuardrailV2Context(evidence_contexts=(ev_old,), as_of_date=date(2023, 6, 1)),
+    )
+    assert hist_ok.failed_closed is False
+    assert len(hist_ok.released_claims) == 1
+
+    # Single claim referencing two versions of the same document is blocked
+    ref_mismatch = CanonicalLawRef(
+        chunk_id=ch.chunk_id,
+        article_number=35,
+        clause_number=1,
+        point_label="a",
+        content_sha256=SHA256_ARTICLE_35_CLAUSE_1,
+        document_version_id="labor_law@2027-01-01",
+        version_status="EFFECTIVE",
+    )
+    ev_draft = ev_new.model_copy(update={"version_status": "DRAFT"})
+    draft_res = svc.verify_claims(
+        [
+            TypedClaim(
+                claim_id="CLM-DRAFT",
+                kind=ClaimKind.LEGAL,
+                text="Điểm a khoản 1 Điều 35 dự thảo.",
+                provenance_refs=(ref_mismatch.model_copy(update={"version_status": "DRAFT"}),),
+            )
+        ],
+        GuardrailV2Context(evidence_contexts=(ev_draft,)),
+    )
+    assert draft_res.failed_closed is True
+    assert GuardrailV2ReasonCode.DRAFT_VERSION_REJECTED in draft_res.claims[0].reason_codes
+
+    # Cross-claim SUPERSEDED + EFFECTIVE mixing across distinct chunks: second ref is EFFECTIVE.
+    assert ref_new.version_status == "EFFECTIVE"

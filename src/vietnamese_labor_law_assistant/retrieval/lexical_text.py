@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
-from vietnamese_labor_law_assistant.ingestion.models import LegalChunk
+from typing import Protocol
 
 LEXICAL_TEXT_VERSION = "v1"
 
 
-def build_lexical_text(chunk: LegalChunk) -> str:
+class _LexicalChunkLike(Protocol):
+    document_name: str
+    chapter_title: str | None
+    section_title: str | None
+    article_number: int
+    article_title: str | None
+    clause_number: int | None
+    point_label: str | None
+    content: str
+
+
+def build_lexical_text(chunk: _LexicalChunkLike) -> str:
     values = [
         chunk.document_name,
         chunk.chapter_title,

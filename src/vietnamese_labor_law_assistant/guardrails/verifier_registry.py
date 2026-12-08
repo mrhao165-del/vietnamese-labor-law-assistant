@@ -6,6 +6,7 @@ import math
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -182,6 +183,7 @@ class GuardrailV2Context(_StrictContextModel):
     decision_options: tuple[DecisionOptionRecord, ...] = ()
     evidence_contexts: tuple[EvidenceContext, ...] = ()
     source_texts_by_ref: dict[str, str] = Field(default_factory=dict)
+    as_of_date: date | None = None
 
 
 class TypedClaimVerification(_StrictContextModel):
@@ -523,6 +525,8 @@ def _validate_canonical_law_ref(
     ref: CanonicalLawRef,
     registry: Any,
     evidence_by_chunk: Mapping[str, EvidenceContext],
+    *,
+    as_of_date: date | None = None,
 ) -> tuple[GuardrailV2ReasonCode | None, ProvenanceValidationIssue | None, EvidenceContext | None]:
     canonical = registry.get(ref.chunk_id)
     if canonical is None:
@@ -596,7 +600,126 @@ def _validate_canonical_law_ref(
             ),
             None,
         )
+    if ev.version_status == "DRAFT" or ref.version_status == "DRAFT":
+        code = GuardrailV2ReasonCode.DRAFT_VERSION_REJECTED
+        return (
+            code,
+            ProvenanceValidationIssue(
+                claim_id=claim_id,
+                ref_index=ref_index,
+                ref_type=ref.ref_type,
+                reason_code=code.value,
+                detail=f"DRAFT canonical chunk {ref.chunk_id} cannot be cited",
+            ),
+            ev,
+        )
+    if (
+        ref.document_version_id is not None
+        and ev.document_version_id is not None
+        and ref.document_version_id != ev.document_version_id
+    ):
+        code = GuardrailV2ReasonCode.CANONICAL_COORDINATE_MISMATCH
+        return (
+            code,
+            ProvenanceValidationIssue(
+                claim_id=claim_id,
+                ref_index=ref_index,
+                ref_type=ref.ref_type,
+                reason_code=code.value,
+                detail=f"document_version_id mismatch on chunk {ref.chunk_id}",
+            ),
+            ev,
+        )
+    if as_of_date is not None:
+        eff_from = ev.effective_from if ev.effective_from is not None else ref.effective_from
+        eff_to = ev.effective_to if ev.effective_to is not None else ref.effective_to
+        if (eff_from is not None and as_of_date < eff_from) or (
+            eff_to is not None and as_of_date >= eff_to
+        ):
+            code = GuardrailV2ReasonCode.VERSION_NOT_EFFECTIVE_AT_DATE
+            return (
+                code,
+                ProvenanceValidationIssue(
+                    claim_id=claim_id,
+                    ref_index=ref_index,
+                    ref_type=ref.ref_type,
+                    reason_code=code.value,
+                    detail=f"canonical chunk {ref.chunk_id} is not effective at {as_of_date}",
+                ),
+                ev,
+            )
+        if (
+            (ev.version_status == "SUPERSEDED" or ref.version_status == "SUPERSEDED")
+            and eff_from is None
+            and eff_to is None
+        ):
+            code = GuardrailV2ReasonCode.VERSION_NOT_EFFECTIVE_AT_DATE
+            return (
+                code,
+                ProvenanceValidationIssue(
+                    claim_id=claim_id,
+                    ref_index=ref_index,
+                    ref_type=ref.ref_type,
+                    reason_code=code.value,
+                    detail=f"superseded chunk {ref.chunk_id} lacks effective window",
+                ),
+                ev,
+            )
     return None, None, ev
+
+
+def detect_canonical_version_mixing(
+    law_refs: Sequence[CanonicalLawRef],
+    evidence_by_chunk: Mapping[str, EvidenceContext],
+    *,
+    as_of_date: date | None = None,
+) -> tuple[GuardrailV2ReasonCode, ...]:
+    """Detect DRAFT citations or simultaneous SUPERSEDED + EFFECTIVE / multi-version mixing."""
+    codes: list[GuardrailV2ReasonCode] = []
+    statuses: set[str] = set()
+    versions_by_doc: dict[str, set[str]] = {}
+    outside_window = False
+    for ref in law_refs:
+        ev = evidence_by_chunk.get(ref.chunk_id)
+        status = (ev.version_status if ev is not None else None) or ref.version_status
+        doc_ver_id = (ev.document_version_id if ev is not None else None) or ref.document_version_id
+        doc_id = ev.document_id if ev is not None and ev.document_id else None
+        if doc_id is None and doc_ver_id and "@" in doc_ver_id:
+            doc_id = doc_ver_id.split("@", maxsplit=1)[0]
+        if status == "DRAFT":
+            codes.append(GuardrailV2ReasonCode.DRAFT_VERSION_REJECTED)
+        if as_of_date is not None:
+            eff_from = (
+                ev.effective_from
+                if ev is not None and ev.effective_from is not None
+                else ref.effective_from
+            )
+            eff_to = (
+                ev.effective_to
+                if ev is not None and ev.effective_to is not None
+                else ref.effective_to
+            )
+            if (eff_from is not None and as_of_date < eff_from) or (
+                eff_to is not None and as_of_date >= eff_to
+            ):
+                outside_window = True
+                codes.append(GuardrailV2ReasonCode.VERSION_NOT_EFFECTIVE_AT_DATE)
+            elif status == "SUPERSEDED" and eff_from is None and eff_to is None:
+                outside_window = True
+                codes.append(GuardrailV2ReasonCode.VERSION_NOT_EFFECTIVE_AT_DATE)
+        if status is not None:
+            statuses.add(status)
+        if doc_id and doc_ver_id:
+            versions_by_doc.setdefault(doc_id, set()).add(doc_ver_id)
+
+    has_mixed_statuses = "SUPERSEDED" in statuses and bool(
+        statuses & {"EFFECTIVE", "PARTIALLY_AMENDED"}
+    )
+    if has_mixed_statuses and (as_of_date is None or outside_window):
+        codes.append(GuardrailV2ReasonCode.STALE_VERSION_MIXING)
+    if any(len(vers) > 1 for vers in versions_by_doc.values()):
+        codes.append(GuardrailV2ReasonCode.STALE_VERSION_MIXING)
+    return tuple(dict.fromkeys(codes))
 
 
 def _validate_calculator_ref(
@@ -862,7 +985,12 @@ class LegalCitationClaimVerifier:
                 continue
 
             err, issue, _ = _validate_canonical_law_ref(
-                claim.claim_id, idx, ref, self.citation_service.registry, evidence_by_chunk
+                claim.claim_id,
+                idx,
+                ref,
+                self.citation_service.registry,
+                evidence_by_chunk,
+                as_of_date=context.as_of_date,
             )
             if err is not None and issue is not None:
                 invalid_indices.add(idx)
@@ -870,6 +998,11 @@ class LegalCitationClaimVerifier:
                 issues.append(issue)
             law_refs.append(ref)
 
+        reasons.extend(
+            detect_canonical_version_mixing(
+                law_refs, evidence_by_chunk, as_of_date=context.as_of_date
+            )
+        )
         valid_count = total_refs - len(invalid_indices)
         if reasons or not law_refs:
             deduped = tuple(dict.fromkeys(reasons))
@@ -967,7 +1100,12 @@ class CalculationClaimVerifier:
                     matched_calls.append(call)
             elif isinstance(ref, CanonicalLawRef):
                 err, issue, _ = _validate_canonical_law_ref(
-                    claim.claim_id, idx, ref, self.registry, evidence_by_chunk
+                    claim.claim_id,
+                    idx,
+                    ref,
+                    self.registry,
+                    evidence_by_chunk,
+                    as_of_date=context.as_of_date,
                 )
                 if err is not None and issue is not None:
                     invalid_indices.add(idx)
@@ -985,6 +1123,12 @@ class CalculationClaimVerifier:
                     reasons,
                     issues,
                 )
+
+        reasons.extend(
+            detect_canonical_version_mixing(
+                matched_law_refs, evidence_by_chunk, as_of_date=context.as_of_date
+            )
+        )
 
         if not any(isinstance(r, CalculatorRef) for r in claim.provenance_refs) or not any(
             isinstance(r, CanonicalLawRef) for r in claim.provenance_refs
@@ -1098,7 +1242,12 @@ class ApplicationClaimVerifier:
                     matched_docs.append(doc)
             elif isinstance(ref, CanonicalLawRef):
                 err, issue, _ = _validate_canonical_law_ref(
-                    claim.claim_id, idx, ref, self.registry, evidence_by_chunk
+                    claim.claim_id,
+                    idx,
+                    ref,
+                    self.registry,
+                    evidence_by_chunk,
+                    as_of_date=context.as_of_date,
                 )
                 if err is not None and issue is not None:
                     invalid_indices.add(idx)
@@ -1114,6 +1263,12 @@ class ApplicationClaimVerifier:
                     issues.append(issue)
                 elif call is not None:
                     matched_calcs.append(call)
+
+        reasons.extend(
+            detect_canonical_version_mixing(
+                matched_laws, evidence_by_chunk, as_of_date=context.as_of_date
+            )
+        )
 
         if not any(isinstance(r, DecisionRuleRef) for r in claim.provenance_refs) or not any(
             isinstance(r, CanonicalLawRef) for r in claim.provenance_refs
@@ -1273,6 +1428,7 @@ class OptionClaimVerifier:
         has_link = False
         matched_rule_ids: set[str] = set()
         matched_chunk_ids: set[str] = set()
+        matched_law_refs: list[CanonicalLawRef] = []
 
         for idx, ref in enumerate(claim.provenance_refs):
             if idx in dup_indices:
@@ -1288,7 +1444,12 @@ class OptionClaimVerifier:
                     matched_rule_ids.add(ref.rule_id)
             elif isinstance(ref, CanonicalLawRef):
                 err, issue, _ = _validate_canonical_law_ref(
-                    claim.claim_id, idx, ref, self.registry, evidence_by_chunk
+                    claim.claim_id,
+                    idx,
+                    ref,
+                    self.registry,
+                    evidence_by_chunk,
+                    as_of_date=context.as_of_date,
                 )
                 if err is not None and issue is not None:
                     invalid_indices.add(idx)
@@ -1297,6 +1458,7 @@ class OptionClaimVerifier:
                 else:
                     has_link = True
                     matched_chunk_ids.add(ref.chunk_id)
+                    matched_law_refs.append(ref)
             else:
                 _record_domain_error(
                     claim.claim_id,
@@ -1307,6 +1469,12 @@ class OptionClaimVerifier:
                     hard_reasons,
                     issues,
                 )
+
+        hard_reasons.extend(
+            detect_canonical_version_mixing(
+                matched_law_refs, evidence_by_chunk, as_of_date=context.as_of_date
+            )
+        )
 
         if not has_link:
             hard_reasons.append(GuardrailV2ReasonCode.MISSING_PROVENANCE)
@@ -1405,6 +1573,7 @@ class RecommendationClaimVerifier:
         reasons: list[GuardrailV2ReasonCode] = []
         issues: list[ProvenanceValidationIssue] = []
         invalid_indices: set[int] = set(dup_indices)
+        matched_law_refs: list[CanonicalLawRef] = []
 
         for idx, ref in enumerate(claim.provenance_refs):
             if idx in dup_indices:
@@ -1419,8 +1588,15 @@ class RecommendationClaimVerifier:
                 err, issue, _ = _validate_user_document_ref(claim.claim_id, idx, ref, docs_by_key)
             elif isinstance(ref, CanonicalLawRef):
                 err, issue, _ = _validate_canonical_law_ref(
-                    claim.claim_id, idx, ref, self.registry, evidence_by_chunk
+                    claim.claim_id,
+                    idx,
+                    ref,
+                    self.registry,
+                    evidence_by_chunk,
+                    as_of_date=context.as_of_date,
                 )
+                if err is None:
+                    matched_law_refs.append(ref)
             elif isinstance(ref, CalculatorRef):
                 err, issue, _ = _validate_calculator_ref(claim.claim_id, idx, ref, calc_by_id)
             else:
@@ -1429,6 +1605,12 @@ class RecommendationClaimVerifier:
                 invalid_indices.add(idx)
                 reasons.append(err)
                 issues.append(issue)
+
+        reasons.extend(
+            detect_canonical_version_mixing(
+                matched_law_refs, evidence_by_chunk, as_of_date=context.as_of_date
+            )
+        )
 
         if claim.action_category not in ALLOWED_BOUNDED_ACTION_CATEGORIES:
             reasons.append(GuardrailV2ReasonCode.UNBOUNDED_RECOMMENDATION_ACTION)

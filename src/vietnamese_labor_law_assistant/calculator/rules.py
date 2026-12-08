@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
+from typing import Literal
 
 from .enums import (
     ContractDurationType,
@@ -85,6 +87,9 @@ class ProbationDurationRule:
     legal_basis: tuple[LegalBasis, ...]
     assumptions: tuple[str, ...] = ()
     rule_version: str = "1.0.0"
+    valid_from: date = date(2021, 1, 1)
+    valid_to: date | None = None
+    review_status: Literal["DRAFT", "REVIEWED_ACTIVE", "DEPRECATED"] = "REVIEWED_ACTIVE"
 
 
 @dataclass(frozen=True)
@@ -93,6 +98,9 @@ class ProbationWageRule:
     minimum_wage_percent: int
     legal_basis: tuple[LegalBasis, ...]
     rule_version: str = "1.0.0"
+    valid_from: date = date(2021, 1, 1)
+    valid_to: date | None = None
+    review_status: Literal["DRAFT", "REVIEWED_ACTIVE", "DEPRECATED"] = "REVIEWED_ACTIVE"
 
 
 @dataclass(frozen=True)
@@ -108,6 +116,10 @@ class NoticeRule:
     legal_basis: tuple[LegalBasis, ...]
     warning: str
     assumptions: tuple[str, ...] = ()
+    rule_version: str = "1.0.0"
+    valid_from: date = date(2021, 1, 1)
+    valid_to: date | None = None
+    review_status: Literal["DRAFT", "REVIEWED_ACTIVE", "DEPRECATED"] = "REVIEWED_ACTIVE"
 
 
 @dataclass(frozen=True)
@@ -116,6 +128,10 @@ class ContractDurationRule:
     contract_type: ContractDurationType
     maximum_allowed_months: int | None
     legal_basis: tuple[LegalBasis, ...]
+    rule_version: str = "1.0.0"
+    valid_from: date = date(2021, 1, 1)
+    valid_to: date | None = None
+    review_status: Literal["DRAFT", "REVIEWED_ACTIVE", "DEPRECATED"] = "REVIEWED_ACTIVE"
 
 
 NOTICE_RULES: tuple[NoticeRule, ...] = (

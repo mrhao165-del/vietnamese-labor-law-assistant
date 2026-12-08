@@ -359,28 +359,42 @@ def validate_decision_rules_provenance(
 def _match_snapshot(
     basis: VersionedLegalBasis,
     snapshots: Sequence[ProvisionVersionSnapshot],
+    as_of_date: date | None = None,
 ) -> ProvisionVersionSnapshot | None:
-    for snap in snapshots:
-        if snap.source_chunk_id == basis.source_chunk_id:
-            return snap
+    def _prefer(candidates: Sequence[ProvisionVersionSnapshot]) -> ProvisionVersionSnapshot | None:
+        if not candidates:
+            return None
+        if as_of_date is not None:
+            for item in candidates:
+                if item.status != "DRAFT" and _date_in_half_open(
+                    as_of_date, item.valid_from, item.valid_to
+                ):
+                    return item
+        return candidates[0]
+
+    by_chunk = [s for s in snapshots if s.source_chunk_id == basis.source_chunk_id]
+    if by_chunk:
+        return _prefer(by_chunk)
     if basis.provision_version_id is not None:
-        for snap in snapshots:
-            if snap.provision_version_id == basis.provision_version_id:
-                return snap
-    for snap in snapshots:
-        if (
-            snap.document_id == basis.document_id
-            and snap.article_number == basis.article
-            and snap.clause_number == basis.clause
-        ):
-            return snap
-    return None
+        by_pv = [s for s in snapshots if s.provision_version_id == basis.provision_version_id]
+        if by_pv:
+            return _prefer(by_pv)
+    by_coord = [
+        s
+        for s in snapshots
+        if s.document_id == basis.document_id
+        and s.article_number == basis.article
+        and s.clause_number == basis.clause
+    ]
+    return _prefer(by_coord)
 
 
 def check_rule_source_compatibility(
     rule: DecisionRule,
     provision_version: ProvisionVersionSnapshot | Sequence[ProvisionVersionSnapshot],
     as_of_date: date | None = None,
+    *,
+    require_explicit_provision_version_id: bool = False,
 ) -> RuleSourceCompatibilityResult:
     """Verify rule review status, effective date window, and provision SHA-256 alignment."""
     snapshots: tuple[ProvisionVersionSnapshot, ...] = (
@@ -405,7 +419,7 @@ def check_rule_source_compatibility(
         )
 
     for basis in rule.legal_basis:
-        snap = _match_snapshot(basis, snapshots)
+        snap = _match_snapshot(basis, snapshots, as_of_date=as_of_date)
         if snap is None:
             failure_codes.append(CompatibilityFailureCode.MISSING_PROVISION_SNAPSHOT)
             details.append(f"No snapshot provided for {basis.source_chunk_id}")
@@ -443,7 +457,10 @@ def check_rule_source_compatibility(
                 f"provision={snap.document_version_id}"
             )
 
-        if (
+        if require_explicit_provision_version_id and basis.provision_version_id is None:
+            failure_codes.append(CompatibilityFailureCode.PROVISION_VERSION_MISMATCH)
+            details.append(f"Rule {rule.rule_id} missing explicit provision_version_id")
+        elif (
             basis.provision_version_id is not None
             and snap.provision_version_id != basis.provision_version_id
         ):

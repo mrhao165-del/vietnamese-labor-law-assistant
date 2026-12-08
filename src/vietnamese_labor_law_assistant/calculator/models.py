@@ -36,6 +36,8 @@ class LegalBasis(BaseModel):
 
     document_id: str
     document_name: str
+    document_version_id: str | None = None
+    provision_version_id: str | None = None
     article: int = Field(gt=0)
     clause: int | None = Field(default=None, gt=0)
     point: str | None = None

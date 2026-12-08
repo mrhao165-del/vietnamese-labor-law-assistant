@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -94,6 +95,10 @@ class CanonicalLawRef(_StrictProvenanceModel):
     clause_number: int | None = Field(default=None, gt=0)
     point_label: str | None = Field(default=None, min_length=1, max_length=8)
     content_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    document_version_id: str | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    version_status: Literal["EFFECTIVE", "SUPERSEDED", "DRAFT", "PARTIALLY_AMENDED"] | None = None
 
     @field_validator("chunk_id")
     @classmethod

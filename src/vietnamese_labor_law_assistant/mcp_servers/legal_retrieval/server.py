@@ -61,28 +61,62 @@ def create_server(adapter: LegalRetrievalToolAdapter | None = None) -> FastMCP:
         ] = None,
         chapter_number: str | None = None,
         document_id: str | None = None,
+        document_version_id: str | None = None,
+        as_of_date: str | None = None,
     ) -> Annotated[CallToolResult, ToolResponse[SearchLaborLawData]]:
         """Search Vietnamese labor-law chunks using the selected hybrid retrieval configuration."""
         return _call_result(
             tools.search_labor_law(
-                query, top_k, article_number, clause_number, chapter_number, document_id
+                query,
+                top_k,
+                article_number,
+                clause_number,
+                chapter_number,
+                document_id,
+                document_version_id=document_version_id,
+                as_of_date=as_of_date,
             )
         )
 
     @mcp.tool(name="get_article", structured_output=True)
     def get_article(
         article_number: Annotated[int, Field(json_schema_extra={"exclusiveMinimum": 0})],
+        document_id: str | None = None,
+        document_version_id: str | None = None,
+        as_of_date: str | None = None,
+        query_text: str | None = None,
     ) -> Annotated[CallToolResult, ToolResponse[ArticleData]]:
         """Get one Article and its ordered clauses by positive article number."""
-        return _call_result(tools.get_article(article_number))
+        return _call_result(
+            tools.get_article(
+                article_number,
+                document_id=document_id,
+                document_version_id=document_version_id,
+                as_of_date=as_of_date,
+                query_text=query_text,
+            )
+        )
 
     @mcp.tool(name="get_clause", structured_output=True)
     def get_clause(
         article_number: Annotated[int, Field(json_schema_extra={"exclusiveMinimum": 0})],
         clause_number: Annotated[int, Field(json_schema_extra={"exclusiveMinimum": 0})],
+        document_id: str | None = None,
+        document_version_id: str | None = None,
+        as_of_date: str | None = None,
+        query_text: str | None = None,
     ) -> Annotated[CallToolResult, ToolResponse[ClauseData]]:
         """Get one Clause by positive Article and Clause numbers."""
-        return _call_result(tools.get_clause(article_number, clause_number))
+        return _call_result(
+            tools.get_clause(
+                article_number,
+                clause_number,
+                document_id=document_id,
+                document_version_id=document_version_id,
+                as_of_date=as_of_date,
+                query_text=query_text,
+            )
+        )
 
     @mcp.tool(name="get_document_metadata", structured_output=True)
     def get_document_metadata() -> Annotated[CallToolResult, ToolResponse[DocumentMetadataData]]:

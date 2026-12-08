@@ -599,6 +599,8 @@ def build_case_graph(
     def route_after_evidence(
         state: CaseAnalysisState,
     ) -> Literal["apply_case_rules", "__end__"]:
+        if state.get("status") == CaseAnalysisStatus.CLARIFICATION_REQUIRED.value:
+            return "__end__"
         if rule_runner is not None and state.get("evidence_bundle") is not None:
             return "apply_case_rules"
         return "__end__"
@@ -824,6 +826,32 @@ def build_case_graph(
             }
         )
         merged_bundle = bundle.model_copy(update={"telemetry": merged_telemetry})
+        ambiguous_items = [
+            item for item in merged_bundle.items if item.error_code == "AMBIGUOUS_DOCUMENT"
+        ]
+        if ambiguous_items:
+            raw_details = ambiguous_items[0].response.get("error", {}).get("details")
+            candidate_summary = (
+                str(raw_details.get("candidate_documents_summary")).strip()
+                if isinstance(raw_details, dict) and raw_details.get("candidate_documents_summary")
+                else ""
+            )
+            clarification_msg = (
+                f"Có nhiều văn bản pháp luật cùng phù hợp với điều khoản được tra cứu "
+                f"({candidate_summary}). Vui lòng nêu rõ tên/số hiệu văn bản hoặc mốc thời gian "
+                f"áp dụng để tiếp tục."
+                if candidate_summary
+                else "Có nhiều văn bản pháp luật cùng phù hợp với điều khoản được tra cứu. "
+                "Vui lòng nêu rõ tên/số hiệu văn bản áp dụng để tiếp tục."
+            )
+            return {
+                "evidence_bundle": merged_bundle,
+                "telemetry": merged_telemetry,
+                "status": CaseAnalysisStatus.CLARIFICATION_REQUIRED.value,
+                "reason_code": "AMBIGUOUS_DOCUMENT",
+                "message": clarification_msg,
+                "node_timings_ms": timings,
+            }
         reason = (
             "EVIDENCE_COLLECTED_PENDING_RULES_V1_2"
             if merged_bundle.all_required_succeeded

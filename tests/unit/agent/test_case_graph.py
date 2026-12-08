@@ -995,3 +995,97 @@ async def test_case_graph_timeline_detects_temporal_conflict_and_blocks_calculat
     assert res.timeline.conflicts[0].conflict_kind is TemporalConflictKind.CONTRACT_END_BEFORE_START
     assert CaseEventType.CONTRACT_START not in res.timeline.calculator_ready_dates
     assert CaseEventType.CONTRACT_END not in res.timeline.calculator_ready_dates
+
+
+@pytest.mark.asyncio
+async def test_case_graph_ambiguous_document_routes_to_clarification_required() -> None:
+    from vietnamese_labor_law_assistant.agent.case_evidence_executor import (
+        BundleCaseRuleRunner,
+        CaseEvidenceExecutor,
+    )
+    from vietnamese_labor_law_assistant.decision_support.service import DecisionSupportRuleService
+
+    prompt = (
+        "Tôi làm hợp đồng không xác định thời hạn tại vị trí thông thường, "
+        "không thuộc trường hợp đặc biệt và muốn nghỉ việc."
+    )
+
+    async def _extract(case_input: CaseIntakeInput) -> CaseIntakeResult:
+        return CaseIntakeResult(
+            facts=[
+                _grounded_fact(
+                    case_input.source_text,
+                    "không xác định thời hạn",
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="TEXT",
+                    normalized_value="INDEFINITE",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "không thuộc trường hợp đặc biệt",
+                    fact_id="CF-2",
+                    fact_key="TERMINATION_SPECIAL_CASE",
+                    fact_type="TEXT",
+                    normalized_value="NONE",
+                    source_ref=case_input.source_ref,
+                ),
+                _grounded_fact(
+                    case_input.source_text,
+                    "vị trí thông thường",
+                    fact_id="CF-3",
+                    fact_key="EMPLOYEE_ROLE",
+                    fact_type="TEXT",
+                    normalized_value="STANDARD",
+                    source_ref=case_input.source_ref,
+                ),
+            ],
+            candidate_issues=[CandidateIssue(issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION)],
+        )
+
+    class _AmbiguousRetrievalGateway:
+        async def execute(self, tool_name: str, arguments: dict[str, object]) -> dict[str, object]:
+            del arguments
+            return {
+                "ok": False,
+                "data": None,
+                "error": {
+                    "code": "AMBIGUOUS_DOCUMENT",
+                    "message": "Multiple candidate documents matched.",
+                    "retryable": False,
+                    "details": {
+                        "candidate_documents_summary": (
+                            "vn_bll_2019 (45/2019/QH14); vn_bll_partial (99/2026/QH15)"
+                        )
+                    },
+                },
+                "meta": {"tool": tool_name, "schema_version": "1.0", "request_id": "cg-amb"},
+            }
+
+    class _OkCalcGateway:
+        async def execute(self, tool_name: str, arguments: dict[str, object]) -> dict[str, object]:
+            del arguments
+            return {
+                "ok": True,
+                "data": {"required_notice_days": 45},
+                "error": None,
+                "meta": {"tool": tool_name, "schema_version": "1.0", "request_id": "cg-calc"},
+            }
+
+    executor = CaseEvidenceExecutor(
+        retrieval_gateway=_AmbiguousRetrievalGateway(),  # type: ignore[arg-type]
+        calculator_gateway=_OkCalcGateway(),  # type: ignore[arg-type]
+    )
+    graph = CaseGraph(
+        extractor=_ScriptedExtractor(_extract),
+        evidence_executor=executor,
+        rule_runner=BundleCaseRuleRunner(DecisionSupportRuleService()),
+    )
+    res = await graph.run(prompt)
+    assert res.status is CaseAnalysisStatus.CLARIFICATION_REQUIRED
+    assert res.reason_code == "AMBIGUOUS_DOCUMENT"
+    assert "vn_bll_2019 (45/2019/QH14)" in res.message
+    assert "vn_bll_partial (99/2026/QH15)" in res.message
+    assert res.legal_applications == ()
+    assert res.guardrail_v2_result is None

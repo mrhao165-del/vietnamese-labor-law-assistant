@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -12,13 +13,19 @@ from vietnamese_labor_law_assistant.ingestion.models import LegalChunk
 
 from .lexical_text import build_lexical_text
 from .lexical_tokenizers import LexicalTokenizer
+from .temporal import TemporalIndexedChunk
 
 
 class Bm25Store:
     def __init__(
-        self, path: Path, tokenizer: LexicalTokenizer, chunks: list[LegalChunk] | None = None
+        self,
+        path: Path,
+        tokenizer: LexicalTokenizer,
+        chunks: Sequence[LegalChunk | TemporalIndexedChunk] | None = None,
     ) -> None:
-        self.path, self.tokenizer, self.chunks = path, tokenizer, chunks or []
+        self.path = path
+        self.tokenizer = tokenizer
+        self.chunks: list[LegalChunk | TemporalIndexedChunk] = list(chunks) if chunks else []
         self.index: Any | None = None
 
     def build(self) -> None:
@@ -40,18 +47,23 @@ class Bm25Store:
 
     def load(self) -> None:
         self.index = bm25s.BM25.load(str(self.path))
-        from vietnamese_labor_law_assistant.ingestion.models import LegalChunk as C
+        raw_items = json.loads((self.path / "chunks.json").read_text(encoding="utf-8"))
+        loaded: list[LegalChunk | TemporalIndexedChunk] = []
+        for item in raw_items:
+            if isinstance(item, dict) and "document_version_id" in item:
+                loaded.append(TemporalIndexedChunk.model_validate(item))
+            else:
+                loaded.append(LegalChunk.model_validate(item))
+        self.chunks = loaded
 
-        self.chunks = [
-            C.model_validate(x)
-            for x in json.loads((self.path / "chunks.json").read_text(encoding="utf-8"))
-        ]
-
-    def search(self, query: str, k: int) -> list[tuple[LegalChunk, float]]:
+    def search(self, query: str, k: int) -> list[tuple[LegalChunk | TemporalIndexedChunk, float]]:
         if self.index is None:
             raise RuntimeError("BM25 index is not loaded")
+        if k <= 0 or not self.chunks:
+            return []
+        bounded_k = min(k, len(self.chunks))
         results, scores = self.index.retrieve(
-            [self.tokenizer.tokenize(query)], k=k, show_progress=False
+            [self.tokenizer.tokenize(query)], k=bounded_k, show_progress=False
         )
         return [(self.chunks[int(i)], float(s)) for i, s in zip(results[0], scores[0], strict=True)]
 

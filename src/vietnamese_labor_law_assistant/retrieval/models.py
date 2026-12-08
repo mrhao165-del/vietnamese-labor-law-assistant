@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from datetime import date
 from enum import StrEnum
 from typing import Any
 
@@ -55,6 +56,14 @@ class RetrievedChunk(BaseModel):
     reranker_score: float | None = None
     reranked_rank: int | None = Field(default=None, ge=1)
     original_rank: int | None = Field(default=None, ge=1)
+    document_version_id: str | None = None
+    provision_id: str | None = None
+    provision_version_id: str | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    version_status: str | None = None
+    document_type: str | None = None
+    jurisdiction: str | None = None
 
     @field_validator("score", "dense_score", "sparse_score", "rrf_score", "reranker_score")
     @classmethod
@@ -112,6 +121,10 @@ class LegalSearchFilters(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     document_id: str | None = None
+    document_version_id: str | None = None
+    provision_version_id: str | None = None
+    as_of_date: date | None = None
+    jurisdiction: str | None = None
     chapter_number: str | None = None
     chapter_title: str | None = None
     section_number: str | None = None
@@ -125,7 +138,10 @@ class LegalSearchFilters(BaseModel):
 
     def as_dict(self) -> dict[str, Any]:
         """Stable, null-free representation used by stores, cache diagnostics and logs."""
-        return {key: value for key, value in sorted(self.model_dump(exclude_none=True).items())}
+        return {
+            key: value
+            for key, value in sorted(self.model_dump(mode="json", exclude_none=True).items())
+        }
 
 
 class SearchRequest(BaseModel):
@@ -172,6 +188,12 @@ class ArticleResponse(BaseModel):
     article_title: str | None = None
     document_id: str
     document_name: str
+    document_version_id: str | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    version_status: str | None = None
+    document_type: str | None = None
+    jurisdiction: str | None = None
     chapter_number: str | None = None
     chapter_title: str | None = None
     section_number: str | None = None

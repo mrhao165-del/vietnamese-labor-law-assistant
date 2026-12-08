@@ -311,7 +311,7 @@ class AgentService:
             if (kind == "retrieval") != is_retrieval:
                 continue
             arguments = self._arguments_for(call, state)
-            result, trace, error = await self._execute_tool(
+            result, trace, error, candidate_summary = await self._execute_tool_raw(
                 state,
                 call,
                 arguments,
@@ -323,6 +323,18 @@ class AgentService:
             updates["tool_calls_used"] = used
             if error:
                 updates["errors"] = [*updates.get("errors", state.get("errors", [])), error]
+                if error.get("code") == "AMBIGUOUS_DOCUMENT":
+                    clarification = (
+                        f"Có nhiều văn bản pháp luật cùng phù hợp ({candidate_summary}). "
+                        "Bạn vui lòng nêu rõ tên hoặc số hiệu văn bản và mốc thời gian áp dụng."
+                        if candidate_summary
+                        else "Có nhiều văn bản pháp luật cùng phù hợp với yêu cầu. "
+                        "Bạn vui lòng nêu rõ tên hoặc số hiệu văn bản áp dụng."
+                    )
+                    updates["route_status"] = WorkflowStatus.CLARIFICATION_REQUIRED.value
+                    updates["clarification_question"] = clarification
+                    updates["final_answer"] = clarification
+                    break
                 if tool is ToolName.GET_ARTICLE and error.get("code") == "ARTICLE_NOT_FOUND":
                     missing_targets.append(
                         {
@@ -382,6 +394,17 @@ class AgentService:
         gateway: ToolGateway,
         used: int,
     ) -> tuple[dict[str, Any] | None, ToolTrace, dict[str, Any] | None]:
+        result, trace, err, _ = await self._execute_tool_raw(state, call, arguments, gateway, used)
+        return result, trace, err
+
+    async def _execute_tool_raw(
+        self,
+        state: AgentState,
+        call: PlannedToolCall,
+        arguments: dict[str, Any],
+        gateway: ToolGateway,
+        used: int,
+    ) -> tuple[dict[str, Any] | None, ToolTrace, dict[str, Any] | None, str | None]:
         tool = call.tool_name
         try:
             self.policy.ensure_budget(used)
@@ -390,6 +413,7 @@ class AgentService:
                 None,
                 self._trace(state, call, arguments, "blocked", 0, 0, exc.code, used),
                 self._error(exc),
+                None,
             )
         started_at, started = self._now(), time.perf_counter()
         retry_count = 0
@@ -423,9 +447,17 @@ class AgentService:
                 )
                 if not response.get("ok"):
                     error = AgentError("tool returned a public error")
-                    error.code = str(response.get("error", {}).get("code", "TOOL_ERROR"))
-                    return None, trace, self._error(error)
-                return response, trace, None
+                    err_payload = response.get("error", {})
+                    error.code = str(err_payload.get("code", "TOOL_ERROR"))
+                    candidate_summary: str | None = None
+                    if error.code == "AMBIGUOUS_DOCUMENT":
+                        raw_details = err_payload.get("details")
+                        if isinstance(raw_details, dict) and raw_details.get(
+                            "candidate_documents_summary"
+                        ):
+                            candidate_summary = str(raw_details["candidate_documents_summary"])
+                    return None, trace, self._error(error), candidate_summary
+                return response, trace, None, None
             except TimeoutError:
                 last_error = ToolTimeoutError("tool timeout")
             except (ToolProtocolError, ValueError, KeyError):
@@ -443,6 +475,7 @@ class AgentService:
             None,
             self._trace(state, call, arguments, "error", started, retry_count, error.code, used),
             self._error(error),
+            None,
         )
 
     def _validate_tool_response(self, response: Any, tool: ToolName) -> None:

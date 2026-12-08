@@ -10,13 +10,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .claim_kinds import ClaimKind, GuardrailV2ReasonCode, TypedClaim
 from .enums import VerificationStatus
-from .provenance import ProvenanceValidationIssue
+from .provenance import CanonicalLawRef, ProvenanceValidationIssue
 from .service import CitationGuardrailService
 from .verifier_registry import (
     ClaimVerifierRegistry,
     GuardrailV2Context,
     TypedClaimVerification,
     default_verifier_registry,
+    detect_canonical_version_mixing,
     ensure_locked_citation_thresholds,
 )
 
@@ -61,6 +62,7 @@ class GuardrailV2Result(_StrictGuardrailV2Model):
     provenance_issues: tuple[ProvenanceValidationIssue, ...] = ()
     unsupported_application_claim_count: int = Field(default=0, ge=0)
     unsupported_application_claim_released: Literal[0] = 0
+    superseded_effective_mixing_released: Literal[0] = 0
     warnings: tuple[str, ...] = ()
     failed_closed: bool = False
 
@@ -209,6 +211,38 @@ class DecisionSupportGuardrailService:
         if unsupported_apps:
             warnings.append(GuardrailV2ReasonCode.APPLICATION_CLAIM_BLOCKED.value)
 
+        # Cross-claim v2.0 anti-stale-version-mixing gate: block released statutory claims
+        # whenever the response would mix SUPERSEDED and EFFECTIVE/multi-version citations.
+        evidence_by_chunk = {ev.chunk_id: ev for ev in context.evidence_contexts}
+        released_law_refs = [
+            ref
+            for claim in released_claims
+            for ref in claim.provenance_refs
+            if isinstance(ref, CanonicalLawRef)
+        ]
+        mixing_codes = detect_canonical_version_mixing(
+            released_law_refs, evidence_by_chunk, as_of_date=context.as_of_date
+        )
+        if mixing_codes:
+            for code in mixing_codes:
+                if code.value not in warnings:
+                    warnings.append(code.value)
+            kept_claims: list[TypedClaim] = []
+            kept_results: list[TypedClaimVerification] = []
+            kept_parts: list[str] = []
+            for claim, ver, part in zip(released_claims, released_results, safe_parts, strict=True):
+                if any(isinstance(r, CanonicalLawRef) for r in claim.provenance_refs):
+                    blocked_ids.append(claim.claim_id)
+                else:
+                    kept_claims.append(claim)
+                    kept_results.append(ver)
+                    kept_parts.append(part)
+            released_claims = kept_claims
+            released_results = kept_results
+            safe_parts = kept_parts
+            if overall_status is VerificationStatus.SUPPORTED:
+                overall_status = VerificationStatus.UNSUPPORTED
+
         failed_closed = not released_claims
         if failed_closed:
             if "FAIL_CLOSED_GUARDRAIL" not in warnings:
@@ -240,6 +274,7 @@ class DecisionSupportGuardrailService:
             provenance_issues=all_issues,
             unsupported_application_claim_count=len(unsupported_apps),
             unsupported_application_claim_released=0,
+            superseded_effective_mixing_released=0,
             warnings=tuple(dict.fromkeys(warnings)),
             failed_closed=failed_closed,
         )

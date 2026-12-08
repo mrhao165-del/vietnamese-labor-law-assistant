@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -10,6 +11,22 @@ from vietnamese_labor_law_assistant.retrieval.models import LegalSearchFilters, 
 
 SCHEMA_VERSION = "1.0"
 MAX_TOOL_TOP_K = 10
+
+
+def _parse_optional_iso_date(value: object) -> date | None:
+    if value is None:
+        return None
+    if isinstance(value, date):
+        return date(value.year, value.month, value.day)
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return date.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError("as_of_date must use YYYY-MM-DD") from exc
+    raise ValueError("as_of_date must use YYYY-MM-DD")
 
 
 class SearchLaborLawInput(BaseModel):
@@ -23,6 +40,13 @@ class SearchLaborLawInput(BaseModel):
     clause_number: int | None = Field(default=None, gt=0)
     chapter_number: str | None = Field(default=None, min_length=1, max_length=100)
     document_id: str | None = Field(default=None, min_length=1, max_length=200)
+    document_version_id: str | None = Field(default=None, min_length=1, max_length=160)
+    as_of_date: date | None = None
+
+    @field_validator("as_of_date", mode="before")
+    @classmethod
+    def validate_as_of_date(cls, value: object) -> date | None:
+        return _parse_optional_iso_date(value)
 
     @field_validator("query")
     @classmethod
@@ -37,6 +61,8 @@ class SearchLaborLawInput(BaseModel):
             "clause_number": self.clause_number,
             "chapter_number": self.chapter_number,
             "document_id": self.document_id,
+            "document_version_id": self.document_version_id,
+            "as_of_date": self.as_of_date.isoformat() if self.as_of_date is not None else None,
         }
         selected = {key: value for key, value in values.items() if value is not None}
         return LegalSearchFilters.model_validate(selected) if selected else None
@@ -48,6 +74,15 @@ class ArticleInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     article_number: int = Field(gt=0)
+    document_id: str | None = Field(default=None, min_length=1, max_length=200)
+    document_version_id: str | None = Field(default=None, min_length=1, max_length=160)
+    as_of_date: date | None = None
+    query_text: str | None = Field(default=None, min_length=1, max_length=4000)
+
+    @field_validator("as_of_date", mode="before")
+    @classmethod
+    def validate_as_of_date(cls, value: object) -> date | None:
+        return _parse_optional_iso_date(value)
 
 
 class ClauseInput(BaseModel):
@@ -57,6 +92,15 @@ class ClauseInput(BaseModel):
 
     article_number: int = Field(gt=0)
     clause_number: int = Field(gt=0)
+    document_id: str | None = Field(default=None, min_length=1, max_length=200)
+    document_version_id: str | None = Field(default=None, min_length=1, max_length=160)
+    as_of_date: date | None = None
+    query_text: str | None = Field(default=None, min_length=1, max_length=4000)
+
+    @field_validator("as_of_date", mode="before")
+    @classmethod
+    def validate_as_of_date(cls, value: object) -> date | None:
+        return _parse_optional_iso_date(value)
 
 
 class ToolMeta(BaseModel):
@@ -103,6 +147,10 @@ class PublicRetrievedChunk(BaseModel):
     reranker_score: float | None = None
     source_label: str
     source_url: str | None = None
+    document_version_id: str | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    version_status: str | None = None
 
     @classmethod
     def from_retrieved_chunk(cls, chunk: RetrievedChunk) -> PublicRetrievedChunk:
@@ -126,6 +174,10 @@ class PublicRetrievedChunk(BaseModel):
             reranker_score=chunk.reranker_score,
             source_label=source_label,
             source_url=chunk.source_url,
+            document_version_id=chunk.document_version_id,
+            effective_from=chunk.effective_from,
+            effective_to=chunk.effective_to,
+            version_status=chunk.version_status,
         )
 
 
@@ -152,6 +204,10 @@ class ArticleData(BaseModel):
     chapter_title: str | None = None
     source_label: str
     source_url: str | None = None
+    document_version_id: str | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    version_status: str | None = None
     clauses: list[PublicRetrievedChunk]
 
 
