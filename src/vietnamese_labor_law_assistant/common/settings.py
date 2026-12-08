@@ -7,14 +7,19 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """Application settings loaded lazily from environment and optional `.env`."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        populate_by_name=True,
+    )
 
     log_level: str = "INFO"
     log_format: Literal["json", "console"] = "json"
@@ -95,6 +100,24 @@ class Settings(BaseSettings):
     document_parse_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
     document_retention_hours: int | None = Field(default=168, ge=1, le=8760)
     document_public_upload_enabled: bool = False
+    public_jwt_signing_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "PUBLIC_JWT_SIGNING_KEY",
+            "PUBLIC_AUTH_SECRET",
+            "public_jwt_signing_key",
+            "public_auth_secret",
+        ),
+    )
+    public_auth_issuer: str = Field(default="vietnamese-labor-law-assistant", min_length=1)
+    public_auth_audience: str = Field(default="vlla-api", min_length=1)
+    public_auth_clock_skew_seconds: int = Field(default=30, ge=0, le=300)
+    public_rate_limit_enabled: bool = False
+    public_rate_limit_chat_per_minute: int = Field(default=20, ge=1, le=600)
+    public_rate_limit_upload_per_minute: int = Field(default=10, ge=1, le=300)
+    public_rate_limit_general_per_minute: int = Field(default=120, ge=1, le=3000)
+    api_max_concurrent_heavy_requests: int = Field(default=4, ge=1, le=64)
+    api_overload_acquire_timeout_seconds: float = Field(default=0.25, gt=0.0, le=30.0)
 
     @field_validator("llm_model")
     @classmethod
@@ -130,13 +153,19 @@ class Settings(BaseSettings):
                 and parsed.hostname == "generativelanguage.googleapis.com"
             ):
                 self.llm_provider = "gemini_openai_compatible"
+        if self.public_jwt_signing_key is not None:
+            if len(self.public_jwt_signing_key.get_secret_value().strip()) < 32:
+                raise ValueError(
+                    "PUBLIC_JWT_SIGNING_KEY / PUBLIC_AUTH_SECRET must be at least 32 characters"
+                )
         if self.document_max_expanded_bytes < self.document_max_compressed_bytes:
             raise ValueError("DOCUMENT_MAX_EXPANDED_BYTES must be >= DOCUMENT_MAX_COMPRESSED_BYTES")
         if self.deployment_profile == "public" and self.document_public_upload_enabled:
-            raise ValueError(
-                "PUBLIC_UPLOAD_REQUIRES_AUTH_AND_RATE_LIMIT: public uploads are blocked "
-                "until authentication, authorization, and rate limiting are enabled"
-            )
+            if self.public_jwt_signing_key is None or not self.public_rate_limit_enabled:
+                raise ValueError(
+                    "PUBLIC_UPLOAD_REQUIRES_AUTH_AND_RATE_LIMIT: public uploads are blocked "
+                    "until authentication, authorization, and rate limiting are enabled"
+                )
         return self
 
     @property

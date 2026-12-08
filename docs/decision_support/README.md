@@ -25,7 +25,7 @@
 
 ---
 
-## 2. Ảnh chụp tiến độ hiện tại (Tuần 1–12 `v1.1`/`v1.2`/`v1.3` + Tuần 13 `v2.0` Blocker #1 offline PASS — external human review trước freeze holdout còn mở)
+## 2. Ảnh chụp tiến độ hiện tại (Tuần 1–12 `v1.1`/`v1.2`/`v1.3` + Tuần 13–15 `v2.0` offline PASS — external human review & Tuần 16 freeze holdout còn mở)
 
 | Giai đoạn | Release | Tuần | Tên tuần | Trạng thái | Ghi chú thực tế |
 |---|---|---|---|---|---|
@@ -43,7 +43,7 @@
 | **C** | `v1.3` | **Tuần 12** | **Contract Analysis + Calculator Expansion + Release v1.3** | `OFFLINE_GATES_PASS_HUMAN_REVIEW_AND_HOLDOUT_FREEZE_PENDING` | Đã bổ sung `document_analysis/contract_extractor.py`, `decision_support/contract_comparison.py` (`contract_vs_law_provenance_conflation_count == 0`), mở rộng có kiểm soát Probation Calculator Điều 25–26 (`calculator/probation.py` + `calculate_probation_terms`), hoàn thiện attachment/analysis UI (`CaseDocumentsSection.tsx` + `nginx.conf` `11m`), verifier `32` ca & tổng hợp **17/17** cổng `LOCKED` `v1.3` PASS trên `102/102` ca nháp ([v1_3_release_notes.md](../releases/v1_3_release_notes.md)); còn mở external independent human review trước freeze `dataset_sha256`. |
 | **D** | `v2.0` | **Tuần 13** | **Legal Corpus Identity v2** | `IMPLEMENTED` *(offline — **Blocker #1**)* | Đã lập ADR [adr_temporal_identity_v2.md](../architecture/adr_temporal_identity_v2.md), khóa `releases.v2_0` tại `968c96b`, giữ nguyên 682 chunk `v1.0` (`labor_law_clauses.jsonl`), mở rộng `ingestion/identifiers.py` (`llp_`, `llpv_`, `llv2_`), tạo 5-entity registry (`document_registry.py`, `provision_registry.py`), staging 6-cổng & bootstrap/promotion (`versioning.py`, `scripts/stage_legal_document_v2.py`), và **3/3** cổng `LOCKED` Tuần 13 PASS trên `20/20` ca (`evaluation/corpus_identity_v2.py`). |
 | **D** | `v2.0` | **Tuần 14** | **Temporal Retrieval + Source Resolution + Rule Sync** | `IMPLEMENTED` *(offline — **Blocker #2 & #3**)* | Đã bổ sung `retrieval/{temporal,source_resolver}.py` (`LegalQueryContext`, predicate `[effective_from, effective_to)` & loại `DRAFT` đồng nhất Qdrant/BM25S, `AMBIGUOUS_DOCUMENT` / partial amendment), `calculator/rule_resolver.py` & `decision_support/rule_resolver.py` (fail-closed `RULE_VERSION_UNAVAILABLE`, 0 import từ `retrieval`/`ingestion`), anti-stale-version mixing trong `guardrails/` (giữ nguyên `0.35 / 0.75`), nối `CLARIFICATION_REQUIRED` qua MCP retrieval & `AgentService`/`CaseGraph`, tập nháp `40` ca (`frozen_final: false`), và **5/5** cổng `LOCKED` Tuần 14 PASS (`evaluation/temporal_retrieval_v2.py`). |
-| **D** | `v2.0` | Tuần 15 | Production Hardening + Observability + MCP Spike | `PLANNED` | Telemetry, backup/restore, CPU load test, public profile auth, MCP spike tách riêng. |
+| **D** | `v2.0` | **Tuần 15** | **Production Hardening + Observability + MCP Spike** | `IMPLEMENTED` *(offline)* | Đã bổ sung sanitized telemetry (`common/{logging,telemetry}.py`, `scripts/summarize_telemetry_logs.py`), SQLite `WAL` + migration `0003_conversation_owner_id` + online backup/restore (`api/backup_restore.py`, `scripts/backup_restore_drill.py`), HS256 Bearer JWT + strict ownership + `429`/`503` overload guards (`api/{security,rate_limit}.py`), runbooks `docs/operations/`, spike [mcp_compatibility_spike.md](../architecture/mcp_compatibility_spike.md) (giữ `mcp==1.28.1` qua hết `v2.0`, 0 dependency mới), `evaluation/hardening_v2.py` + `scripts/load_test_cpu_v2.py`, tập nháp `30` ca (`frozen_final: false`), và **3/3** cổng `LOCKED` Tuần 15 PASS. |
 | **D** | `v2.0` | Tuần 16 | Full Evaluation + Release v2.0 | `PLANNED` | Holdout pre-registered gates, adversarial security set, v2.0 release manifest. |
 
 ---
@@ -57,6 +57,8 @@
 - ADR biên giới `decision_support/` (Tuần 1): [adr_decision_support_boundary.md](../architecture/adr_decision_support_boundary.md)
 - ADR Document Analysis boundary (Tuần 11): [adr_document_analysis_boundary.md](../architecture/adr_document_analysis_boundary.md)
 - ADR Temporal Corpus Identity v2 (Tuần 13): [adr_temporal_identity_v2.md](../architecture/adr_temporal_identity_v2.md)
+- MCP Compatibility Spike Spec 2026-07-28 (Tuần 15): [mcp_compatibility_spike.md](../architecture/mcp_compatibility_spike.md)
+- Runbooks vận hành (Tuần 15): [backup_restore.md](../operations/backup_restore.md), [index_rebuild_and_checksums.md](../operations/index_rebuild_and_checksums.md), [deployment_profiles.md](../operations/deployment_profiles.md)
 - ADR Claim-level citation guardrail v1.0: [adr_010_claim_level_citation_guardrail.md](../architecture/adr_010_claim_level_citation_guardrail.md)
 - Hợp đồng Clarification Direct-QA v1.0: [agent_clarification_contract.md](../architecture/agent_clarification_contract.md)
 - Ma trận quy tắc calculator Điều 20/35 v1.0: [week8_legal_rule_matrix.md](../week8_legal_rule_matrix.md)

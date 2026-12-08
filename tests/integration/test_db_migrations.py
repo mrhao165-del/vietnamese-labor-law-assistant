@@ -29,6 +29,7 @@ from vietnamese_labor_law_assistant.api.case_repository import CaseRepository
 from vietnamese_labor_law_assistant.api.conversation_repository import ConversationRepository
 from vietnamese_labor_law_assistant.api.db_schema import (
     APPEND_ONLY_TRIGGER_NAME,
+    HEAD_DATABASE_REVISION,
     DatabaseMigrationError,
     create_sqlite_engine,
     current_database_revision,
@@ -203,10 +204,10 @@ def test_existing_v1_0_db_upgrades_via_cli_and_programmatically_preserving_data(
         check=False,
     )
     assert completed.returncode == 0, completed.stderr
-    assert current_database_revision(db_cli) == "0002_case_memory_tables"
+    assert current_database_revision(db_cli) == HEAD_DATABASE_REVISION
 
     # Re-running programmatically is idempotent and preserves v1.0 rows.
-    assert upgrade_database(db_cli) == "0002_case_memory_tables"
+    assert upgrade_database(db_cli) == HEAD_DATABASE_REVISION
     conv_repo = ConversationRepository(db_cli)
     msgs = conv_repo.messages(conv_id)
     assert len(msgs) == 1
@@ -231,7 +232,7 @@ def test_fresh_db_upgrade_and_downgrade_roundtrip_and_corrupt_schema_fail_closed
     tmp_path: Path,
 ) -> None:
     fresh_db = tmp_path / "fresh.sqlite3"
-    assert upgrade_database(fresh_db) == "0002_case_memory_tables"
+    assert upgrade_database(fresh_db) == HEAD_DATABASE_REVISION
     conv_repo = ConversationRepository(fresh_db)
     conv = conv_repo.create_conversation("Fresh V1.3")
     conv_repo.add_message(conv["id"], "user", "Hỏi Điều 20", {})
@@ -247,7 +248,7 @@ def test_fresh_db_upgrade_and_downgrade_roundtrip_and_corrupt_schema_fail_closed
         engine.dispose()
     assert "cases" not in tables
     assert "conversations" in tables
-    assert upgrade_database(fresh_db) == "0002_case_memory_tables"
+    assert upgrade_database(fresh_db) == HEAD_DATABASE_REVISION
     assert len(conv_repo.messages(conv["id"])) == 1
 
     # Partial corrupted v1.0 DB fails closed instead of silently skipping.

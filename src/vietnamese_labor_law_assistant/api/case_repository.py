@@ -264,13 +264,22 @@ class CaseRepository:
         try:
             with engine.begin() as conn:
                 if conversation_id is not None:
-                    conv_exists = conn.execute(
-                        select(conversations_table.c.id).where(
-                            conversations_table.c.id == conversation_id
+                    conv_row = (
+                        conn.execute(
+                            select(conversations_table.c.id, conversations_table.c.owner_id).where(
+                                conversations_table.c.id == conversation_id
+                            )
                         )
-                    ).first()
-                    if conv_exists is None:
+                        .mappings()
+                        .first()
+                    )
+                    if conv_row is None:
                         raise CaseNotFoundError("conversation not found")
+                    conv_owner = (
+                        str(conv_row["owner_id"]) if conv_row["owner_id"] is not None else None
+                    )
+                    if conv_owner is not None:
+                        self._authorize_owner(conv_owner, effective_owner)
                 conn.execute(
                     insert(cases_table).values(
                         id=case_id,
@@ -417,13 +426,20 @@ class CaseRepository:
         try:
             with engine.begin() as conn:
                 self._load_authorized_case_row(conn, case_id, owner_id)
-                conv_exists = conn.execute(
-                    select(conversations_table.c.id).where(
-                        conversations_table.c.id == conversation_id
+                conv_row = (
+                    conn.execute(
+                        select(conversations_table.c.id, conversations_table.c.owner_id).where(
+                            conversations_table.c.id == conversation_id
+                        )
                     )
-                ).first()
-                if conv_exists is None:
+                    .mappings()
+                    .first()
+                )
+                if conv_row is None:
                     raise CaseNotFoundError("conversation not found")
+                conv_owner = str(conv_row["owner_id"]) if conv_row["owner_id"] is not None else None
+                if conv_owner is not None:
+                    self._authorize_owner(conv_owner, owner_id)
                 already_linked = conn.execute(
                     select(case_conversations_table.c.case_id).where(
                         and_(

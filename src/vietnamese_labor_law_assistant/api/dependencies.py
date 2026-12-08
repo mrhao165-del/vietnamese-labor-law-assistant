@@ -54,7 +54,11 @@ from vietnamese_labor_law_assistant.retrieval.embeddings import BgeM3EmbeddingPr
 from .case_models import CaseDocumentRecord
 from .case_repository import CaseRepository, CaseRepositoryError
 from .conversation_repository import ConversationRepository
-from .db_schema import DatabaseMigrationError, current_database_revision
+from .db_schema import (
+    HEAD_DATABASE_REVISION,
+    DatabaseMigrationError,
+    current_database_revision,
+)
 
 
 class LocalAttachmentCleanupHook:
@@ -189,9 +193,28 @@ def get_case_repository() -> CaseRepository:
     return repository
 
 
+def resolve_conversation_repository(request: Request) -> ConversationRepository:
+    """Resolve ConversationRepository honoring test overrides, app DB path, and profile."""
+    override = request.app.dependency_overrides.get(get_conversation_repository)
+    if override is not None:
+        return cast(ConversationRepository, override())
+    active_settings = getattr(request.app.state, "settings", None)
+    settings = active_settings if active_settings is not None else get_settings()
+    profile: Literal["local", "public"] = getattr(
+        request.app.state, "deployment_profile", settings.deployment_profile
+    )
+    repository = ConversationRepository(settings.app_db_path, deployment_profile=profile)
+    try:
+        if current_database_revision(settings.app_db_path) != HEAD_DATABASE_REVISION:
+            repository.initialize()
+    except DatabaseMigrationError as exc:
+        raise HTTPException(status_code=503, detail="CONVERSATION_STORE_UNAVAILABLE") from exc
+    return repository
+
+
 def resolve_case_repository(
     request: Request,
-    repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+    repository: Annotated[ConversationRepository, Depends(resolve_conversation_repository)],
 ) -> CaseRepository:
     """Resolve CaseRepository honoring test overrides and per-app database paths."""
     override = request.app.dependency_overrides.get(get_case_repository)
@@ -210,7 +233,7 @@ def resolve_case_repository(
             deployment_profile=profile,
             attachment_cleanup_hook=LocalAttachmentCleanupHook(storage_root),
         )
-        if current_database_revision(repository.database_path) != "0002_case_memory_tables":
+        if current_database_revision(repository.database_path) != HEAD_DATABASE_REVISION:
             case_repo.initialize()
         return case_repo
     except (DatabaseMigrationError, CaseRepositoryError) as exc:

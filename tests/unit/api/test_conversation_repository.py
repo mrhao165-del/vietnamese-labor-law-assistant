@@ -70,3 +70,36 @@ def test_unwritable_database_path_is_safe_error(tmp_path: Path) -> None:
     path.write_text("not a directory", encoding="utf-8")
     with pytest.raises(ConversationRepositoryError):
         ConversationRepository(path / "app.sqlite3").initialize()
+
+
+def test_public_profile_isolates_conversations_messages_and_feedback(tmp_path: Path) -> None:
+    from vietnamese_labor_law_assistant.api.conversation_repository import (
+        ConversationOwnershipError,
+    )
+
+    repo = ConversationRepository(tmp_path / "pub.sqlite3", deployment_profile="public")
+    repo.initialize()
+
+    with pytest.raises(ConversationOwnershipError):
+        repo.create_conversation("No owner")
+    with pytest.raises(ConversationOwnershipError):
+        repo.list_conversations()
+
+    conv_a = repo.create_conversation("User A Conv", owner_id="user-a")
+    msg_a = repo.add_message(conv_a["id"], "assistant", "Answer", {}, owner_id="user-a")
+    conv_b = repo.create_conversation("User B Conv", owner_id="user-b")
+
+    assert [c["id"] for c in repo.list_conversations(owner_id="user-a")] == [conv_a["id"]]
+    assert [c["id"] for c in repo.list_conversations(owner_id="user-b")] == [conv_b["id"]]
+
+    with pytest.raises(ConversationOwnershipError):
+        repo.messages(conv_a["id"], owner_id="user-b")
+    with pytest.raises(ConversationOwnershipError):
+        repo.ensure_conversation(conv_a["id"], "x", owner_id="user-b")
+    with pytest.raises(ConversationOwnershipError):
+        repo.delete_conversation(conv_a["id"], owner_id="user-b")
+    with pytest.raises(ConversationOwnershipError):
+        repo.set_feedback(msg_a["id"], "down", "cross-owner attack", owner_id="user-b")
+
+    assert repo.set_feedback(msg_a["id"], "up", "owner ok", owner_id="user-a") is True
+    assert repo.delete_conversation(conv_a["id"], owner_id="user-a") is True

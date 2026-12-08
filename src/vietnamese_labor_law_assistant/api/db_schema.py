@@ -32,6 +32,8 @@ from sqlalchemy.pool import NullPool
 
 from alembic import command
 
+CASE_MEMORY_REVISION = "0002_case_memory_tables"
+HEAD_DATABASE_REVISION = "0003_conversation_owner_id"
 APPEND_ONLY_TRIGGER_NAME = "trg_case_fact_revisions_append_only"
 APPEND_ONLY_TRIGGER_SQL = (
     f"CREATE TRIGGER IF NOT EXISTS {APPEND_ONLY_TRIGGER_NAME} "
@@ -52,10 +54,12 @@ conversations_table = Table(
     "conversations",
     METADATA,
     Column("id", String, primary_key=True),
+    Column("owner_id", String, nullable=True),
     Column("title", String, nullable=False),
     Column("created_at", String, nullable=False),
     Column("updated_at", String, nullable=False),
     CheckConstraint("length(title) BETWEEN 1 AND 120", name="ck_conversations_title_len"),
+    Index("idx_conversations_owner_updated", "owner_id", "updated_at"),
 )
 
 messages_table = Table(
@@ -292,6 +296,8 @@ def _configure_sqlite_pragma(dbapi_connection: object, _connection_record: objec
         try:
             cur.execute("PRAGMA foreign_keys = ON")
             cur.execute("PRAGMA busy_timeout = 5000")
+            cur.execute("PRAGMA journal_mode = WAL")
+            cur.execute("PRAGMA synchronous = NORMAL")
         finally:
             cur.close()
 

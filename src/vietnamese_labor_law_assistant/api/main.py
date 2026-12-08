@@ -20,8 +20,13 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from vietnamese_labor_law_assistant.agent.assistant_service import AssistantService
-from vietnamese_labor_law_assistant.common.logging import configure_logging, question_preview
+from vietnamese_labor_law_assistant.common.logging import (
+    configure_logging,
+    hash_text_sha256,
+    question_preview,
+)
 from vietnamese_labor_law_assistant.common.settings import Settings, get_settings
+from vietnamese_labor_law_assistant.common.telemetry import RequestTelemetryEvent
 from vietnamese_labor_law_assistant.decision_support.case_merge import (
     CaseStatus,
     project_active_intake_result,
@@ -70,17 +75,21 @@ from .chat_models import (
     FeedbackRequest,
     MessageResponse,
 )
-from .conversation_repository import ConversationRepository, ConversationRepositoryError
+from .conversation_repository import (
+    ConversationOwnershipError,
+    ConversationRepository,
+    ConversationRepositoryError,
+)
 from .dependencies import (
     ensure_supported_production_retrieval_mode,
     get_assistant_service,
-    get_conversation_repository,
     get_guardrail_semantic_scorer,
     get_legal_retriever,
     get_rag_service,
     get_store,
     readiness,
     resolve_case_repository,
+    resolve_conversation_repository,
     resolve_document_analysis_service,
 )
 from .document_routes import create_document_router
@@ -93,6 +102,19 @@ from .public_mapper import (
     tool_trace_for,
     verification_code,
     verification_for,
+)
+from .rate_limit import (
+    AsyncConcurrencyGuard,
+    ServerOverloadedError,
+    SlidingWindowRateLimiter,
+    classify_rate_limit_bucket,
+)
+from .security import (
+    AuthenticationError,
+    extract_bearer_token,
+    normalize_owner_header,
+    resolve_request_owner,
+    verify_hs256_jwt,
 )
 
 
@@ -383,9 +405,22 @@ def create_app(
         yield
 
     app = FastAPI(title="Vietnamese Labor Law AI Assistant", version="0.2.0", lifespan=lifespan)
+    rate_limiter = SlidingWindowRateLimiter(
+        chat_limit=active_settings.public_rate_limit_chat_per_minute,
+        upload_limit=active_settings.public_rate_limit_upload_per_minute,
+        general_limit=active_settings.public_rate_limit_general_per_minute,
+    )
+    concurrency_guard = AsyncConcurrencyGuard(
+        max_concurrent=active_settings.api_max_concurrent_heavy_requests,
+        acquire_timeout_seconds=active_settings.api_overload_acquire_timeout_seconds,
+    )
+    app.state.settings = active_settings
     app.state.deployment_profile = active_settings.deployment_profile
+    app.state.document_public_upload_enabled = active_settings.document_public_upload_enabled
     app.state.document_storage_root = active_settings.document_storage_root
     app.state.document_security_policy = DocumentSecurityPolicy.from_settings(active_settings)
+    app.state.rate_limiter = rate_limiter
+    app.state.concurrency_guard = concurrency_guard
     ensure_supported_production_retrieval_mode(active_settings)
     origins = [
         item.strip() for item in active_settings.cors_allowed_origins.split(",") if item.strip()
@@ -395,8 +430,34 @@ def create_app(
         allow_origins=origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-Request-ID"],
+        allow_headers=["Content-Type", "X-Request-ID", "Authorization", "X-Owner-ID"],
     )
+
+    @app.exception_handler(AuthenticationError)
+    async def auth_error(request: Request, exc: AuthenticationError) -> JSONResponse:
+        request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+        return JSONResponse(
+            status_code=401,
+            content=_error(
+                request_id, exc.code, "Xác thực không hợp lệ hoặc đã hết hạn."
+            ).model_dump(mode="json"),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    @app.exception_handler(ServerOverloadedError)
+    async def overload_error(request: Request, exc: ServerOverloadedError) -> JSONResponse:
+        request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+        return JSONResponse(
+            status_code=503,
+            content=_error(
+                request_id,
+                exc.code,
+                "Hệ thống đang quá tải xử lý, vui lòng thử lại sau.",
+                retryable=True,
+                details={"retry_after_seconds": exc.retry_after_seconds},
+            ).model_dump(mode="json"),
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        )
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
@@ -421,6 +482,63 @@ def create_app(
                 details={"errors": jsonable_encoder(exc.errors())},
             ).model_dump(mode="json"),
         )
+
+    @app.middleware("http")
+    async def security_and_rate_limit(request: Request, call_next):
+        path = request.url.path
+        if not path.startswith("/api/v1/"):
+            return await call_next(request)
+
+        request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+        if (
+            active_settings.deployment_profile == "public"
+            and active_settings.public_jwt_signing_key is not None
+        ):
+            try:
+                token = extract_bearer_token(request.headers.get("Authorization"))
+                principal = verify_hs256_jwt(
+                    token,
+                    secret=active_settings.public_jwt_signing_key.get_secret_value(),
+                    issuer=active_settings.public_auth_issuer,
+                    audience=active_settings.public_auth_audience,
+                    clock_skew_seconds=active_settings.public_auth_clock_skew_seconds,
+                )
+                request.state.authenticated_owner_id = principal.sub
+            except AuthenticationError as exc:
+                return JSONResponse(
+                    status_code=401,
+                    content=_error(
+                        request_id, exc.code, "Xác thực không hợp lệ hoặc đã hết hạn."
+                    ).model_dump(mode="json"),
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+
+        if active_settings.public_rate_limit_enabled:
+            subject_key = (
+                getattr(request.state, "authenticated_owner_id", None)
+                or normalize_owner_header(request.headers.get("X-Owner-ID"))
+                or (request.client.host if request.client is not None else "anonymous")
+            )
+            bucket = classify_rate_limit_bucket(request.method, path)
+            decision = rate_limiter.check(bucket=bucket, key=str(subject_key))
+            if not decision.allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content=_error(
+                        request_id,
+                        "RATE_LIMIT_EXCEEDED",
+                        "Vượt quá giới hạn tần suất yêu cầu.",
+                        retryable=True,
+                        details={
+                            "bucket": decision.bucket,
+                            "limit": decision.limit,
+                            "retry_after_seconds": decision.retry_after_seconds,
+                        },
+                    ).model_dump(mode="json"),
+                    headers={"Retry-After": str(decision.retry_after_seconds)},
+                )
+
+        return await call_next(request)
 
     @app.middleware("http")
     async def request_logging(request: Request, call_next):
@@ -467,6 +585,8 @@ def create_app(
             checks["runtime_database"] = True
         except ConversationRepositoryError:
             checks["runtime_database"] = False
+        if active_settings.deployment_profile == "public":
+            checks["public_auth_configured"] = active_settings.public_jwt_signing_key is not None
         ready_state = all(checks.values())
         return JSONResponse(
             status_code=200 if ready_state else 503,
@@ -480,9 +600,10 @@ def create_app(
         "/api/v1/chat", response_model=ChatResponse, responses={503: {"model": ErrorResponse}}
     )
     async def chat(
+        request: Request,
         payload: ChatRequest,
         service: Annotated[AssistantService, Depends(get_assistant_service)],
-        repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+        repository: Annotated[ConversationRepository, Depends(resolve_conversation_repository)],
         case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
         doc_service: Annotated[DocumentAnalysisService, Depends(resolve_document_analysis_service)],
         owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
@@ -490,13 +611,18 @@ def create_app(
         question = " ".join(payload.question.split())
         if not question:
             raise HTTPException(status_code=422, detail="INVALID_QUERY")
+        effective_owner_id = resolve_request_owner(request, owner_id)
         if payload.conversation_id is not None:
             try:
                 conversation = repository.ensure_conversation(
-                    payload.conversation_id, question[:120]
+                    payload.conversation_id, question[:120], owner_id=effective_owner_id
                 )
             except KeyError as exc:
                 raise HTTPException(status_code=404, detail="CONVERSATION_NOT_FOUND") from exc
+            except ConversationOwnershipError as exc:
+                raise HTTPException(
+                    status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN"
+                ) from exc
         else:
             conversation = None
         active_case, prior_facts, prior_issues, source_texts_by_ref, case_asked = (
@@ -504,7 +630,7 @@ def create_app(
                 case_repo,
                 requested_case_id=payload.case_id,
                 conversation_id=conversation["id"] if conversation is not None else None,
-                owner_id=owner_id,
+                owner_id=effective_owner_id,
             )
         )
         doc_records, doc_summaries, doc_comparisons = await asyncio.to_thread(
@@ -512,14 +638,18 @@ def create_app(
             case_repo,
             doc_service,
             active_case=active_case,
-            owner_id=owner_id,
+            owner_id=effective_owner_id,
         )
         # AssistantService selects the outer mode; direct QA stays owned by AgentService.
-        previously_asked = (
-            previously_asked_fact_keys_from_messages(repository.messages(conversation["id"]))
-            if conversation is not None
-            else frozenset()
-        ) | case_asked
+        try:
+            conv_messages = (
+                repository.messages(conversation["id"], owner_id=effective_owner_id)
+                if conversation is not None
+                else []
+            )
+        except ConversationOwnershipError as exc:
+            raise HTTPException(status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN") from exc
+        previously_asked = previously_asked_fact_keys_from_messages(conv_messages) | case_asked
         run_kwargs = _build_assistant_run_kwargs(
             service,
             previously_asked=previously_asked,
@@ -528,7 +658,8 @@ def create_app(
             source_texts_by_ref=source_texts_by_ref,
             documents=doc_records,
         )
-        assistant_result = await service.run(question, **run_kwargs)
+        async with concurrency_guard.acquire():
+            assistant_result = await service.run(question, **run_kwargs)
         result = assistant_result.agent_result
         if result.workflow_verification.get("status") != "PASS":
             raise HTTPException(status_code=503, detail="AGENT_WORKFLOW_UNAVAILABLE")
@@ -536,11 +667,18 @@ def create_app(
             assistant_result.request_mode is not None
             and assistant_result.request_mode.value == "CASE_ANALYSIS"
             and active_settings.deployment_profile == "public"
-            and not (owner_id or "").strip()
+            and not effective_owner_id
         ):
             raise HTTPException(status_code=403, detail="CASE_OWNERSHIP_FORBIDDEN")
         if conversation is None:
-            conversation = repository.create_conversation(question[:120])
+            try:
+                conversation = repository.create_conversation(
+                    question[:120], owner_id=effective_owner_id
+                )
+            except ConversationOwnershipError as exc:
+                raise HTTPException(
+                    status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN"
+                ) from exc
         try:
             registry = CanonicalSourceRegistry(active_settings.guardrail_canonical_source_path)
             citations = citations_for(result, registry)
@@ -583,7 +721,12 @@ def create_app(
             if request_mode_value == "CASE_ANALYSIS"
             else {}
         )
-        user = repository.add_message(conversation["id"], "user", question, user_metadata)
+        try:
+            user = repository.add_message(
+                conversation["id"], "user", question, user_metadata, owner_id=effective_owner_id
+            )
+        except ConversationOwnershipError as exc:
+            raise HTTPException(status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN") from exc
         persisted_case_id: str | None = None
         if request_mode_value == "CASE_ANALYSIS" and assistant_result.case_analysis is not None:
             persisted_case_id = _persist_case_turn(
@@ -596,7 +739,7 @@ def create_app(
                 case_analysis=assistant_result.case_analysis,
                 case_summary=case_summary,
                 had_prior_context=bool(prior_facts or prior_issues),
-                owner_id=owner_id,
+                owner_id=effective_owner_id,
             )
         metadata = {
             "router_decision": result.router_decision,
@@ -617,7 +760,58 @@ def create_app(
             "latency_ms": result.latency_ms,
             "pipeline_version": pipeline_version,
         }
-        assistant = repository.add_message(conversation["id"], "assistant", answer_text, metadata)
+        assistant = repository.add_message(
+            conversation["id"], "assistant", answer_text, metadata, owner_id=effective_owner_id
+        )
+        case_analysis = assistant_result.case_analysis
+        node_durations = (
+            {str(k): round(float(v), 3) for k, v in case_analysis.telemetry.node_timings_ms.items()}
+            if case_analysis is not None and case_analysis.telemetry is not None
+            else {}
+        )
+        tool_durations: dict[str, float] = {}
+        for trace in result.tool_trace:
+            key = trace.tool_name.value
+            tool_durations[key] = round(tool_durations.get(key, 0.0) + float(trace.latency_ms), 3)
+        if not tool_durations and case_analysis is not None and case_analysis.telemetry is not None:
+            tool_durations = {
+                str(k): round(float(v), 3)
+                for k, v in case_analysis.telemetry.tool_timings_ms.items()
+            }
+        telemetry_event = RequestTelemetryEvent(
+            timestamp=datetime.now(UTC).isoformat(),
+            request_id=result.request_id,
+            case_id=persisted_case_id,
+            request_mode=request_mode_value,
+            route=public_route,
+            intent=result.intent.value if result.intent else None,
+            http_status=200,
+            total_latency_ms=round(float(result.latency_ms), 3),
+            node_durations_ms=node_durations,
+            model_durations_ms={},
+            tool_durations_ms=tool_durations,
+            tool_count=len(result.tool_trace),
+            tool_names=tuple(trace.tool_name.value for trace in result.tool_trace),
+            tool_error_codes=tuple(
+                trace.error_code for trace in result.tool_trace if trace.error_code
+            ),
+            llm_call_count=(
+                case_analysis.telemetry.llm_call_count
+                if case_analysis is not None and case_analysis.telemetry is not None
+                else (1 if result.intent is not None else 0)
+            ),
+            structured_retry_count=0,
+            clarification_count=1 if result.status.value == "CLARIFICATION_REQUIRED" else 0,
+            guardrail_status=verification.status if verification is not None else machine_code,
+            failure_code=(
+                machine_code if machine_code and result.status.value != "WORKFLOW_VALID" else None
+            ),
+            question_sha256=hash_text_sha256(question, length=16),
+        )
+        telemetry_payload = telemetry_event.model_dump(mode="json")
+        telemetry_name = str(telemetry_payload.pop("event"))
+        telemetry_payload.pop("level", None)
+        structlog.get_logger(__name__).info(telemetry_name, **telemetry_payload)
         return ChatResponse(
             request_id=result.request_id,
             conversation_id=conversation["id"],
@@ -645,29 +839,42 @@ def create_app(
 
     @app.get("/api/v1/conversations", response_model=list[ConversationResponse])
     def conversations(
-        repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+        request: Request,
+        repository: Annotated[ConversationRepository, Depends(resolve_conversation_repository)],
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> list[ConversationResponse]:
-        return [
-            ConversationResponse.model_validate(row) for row in repository.list_conversations(limit)
-        ]
+        effective_owner = resolve_request_owner(request, owner_id)
+        try:
+            rows = repository.list_conversations(limit, owner_id=effective_owner)
+        except ConversationOwnershipError as exc:
+            raise HTTPException(status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN") from exc
+        return [ConversationResponse.model_validate(row) for row in rows]
 
     @app.post("/api/v1/conversations", response_model=ConversationResponse)
     def create_conversation(
+        request: Request,
         payload: ConversationCreateRequest,
-        repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+        repository: Annotated[ConversationRepository, Depends(resolve_conversation_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> ConversationResponse:
-        return ConversationResponse.model_validate(
-            repository.create_conversation(payload.title.strip())
-        )
+        effective_owner = resolve_request_owner(request, owner_id)
+        try:
+            row = repository.create_conversation(payload.title.strip(), owner_id=effective_owner)
+        except ConversationOwnershipError as exc:
+            raise HTTPException(status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN") from exc
+        return ConversationResponse.model_validate(row)
 
     @app.get(
         "/api/v1/conversations/{conversation_id}/messages", response_model=list[MessageResponse]
     )
     def conversation_messages(
+        request: Request,
         conversation_id: str,
-        repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+        repository: Annotated[ConversationRepository, Depends(resolve_conversation_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> list[MessageResponse]:
+        effective_owner = resolve_request_owner(request, owner_id)
         try:
             return [
                 MessageResponse.model_validate(
@@ -676,28 +883,47 @@ def create_app(
                         "content": public_message_content(row["content"], row.get("metadata", {})),
                     }
                 )
-                for row in repository.messages(conversation_id)
+                for row in repository.messages(conversation_id, owner_id=effective_owner)
             ]
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="CONVERSATION_NOT_FOUND") from exc
+        except ConversationOwnershipError as exc:
+            raise HTTPException(status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN") from exc
 
     @app.delete("/api/v1/conversations/{conversation_id}", status_code=204)
     def delete_conversation(
+        request: Request,
         conversation_id: str,
-        repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+        repository: Annotated[ConversationRepository, Depends(resolve_conversation_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> None:
-        if not repository.delete_conversation(conversation_id):
+        effective_owner = resolve_request_owner(request, owner_id)
+        try:
+            deleted = repository.delete_conversation(conversation_id, owner_id=effective_owner)
+        except ConversationOwnershipError as exc:
+            raise HTTPException(status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN") from exc
+        if not deleted:
             raise HTTPException(status_code=404, detail="CONVERSATION_NOT_FOUND")
 
     @app.put("/api/v1/messages/{message_id}/feedback", status_code=204)
     def feedback(
+        request: Request,
         message_id: str,
         payload: FeedbackRequest,
-        repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+        repository: Annotated[ConversationRepository, Depends(resolve_conversation_repository)],
+        owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> None:
-        if not repository.set_feedback(
-            message_id, payload.value, payload.note.strip() if payload.note else None
-        ):
+        effective_owner = resolve_request_owner(request, owner_id)
+        try:
+            saved = repository.set_feedback(
+                message_id,
+                payload.value,
+                payload.note.strip() if payload.note else None,
+                owner_id=effective_owner,
+            )
+        except ConversationOwnershipError as exc:
+            raise HTTPException(status_code=403, detail="CONVERSATION_OWNERSHIP_FORBIDDEN") from exc
+        if not saved:
             raise HTTPException(status_code=404, detail="MESSAGE_NOT_FOUND")
 
     @app.post(

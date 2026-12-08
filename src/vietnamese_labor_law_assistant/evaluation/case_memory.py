@@ -22,6 +22,7 @@ from vietnamese_labor_law_assistant.api.case_repository import (
 from vietnamese_labor_law_assistant.api.conversation_repository import ConversationRepository
 from vietnamese_labor_law_assistant.api.db_schema import (
     APPEND_ONLY_TRIGGER_NAME,
+    HEAD_DATABASE_REVISION,
     DatabaseMigrationError,
     create_sqlite_engine,
     downgrade_database,
@@ -222,11 +223,7 @@ def _scenario_fresh_create_schema(tmp: Path) -> tuple[bool, int, str]:
         "case_documents",
         "alembic_version",
     }
-    ok = (
-        rev == "0002_case_memory_tables"
-        and expected.issubset(tables)
-        and trigger_exists is not None
-    )
+    ok = rev == HEAD_DATABASE_REVISION and expected.issubset(tables) and trigger_exists is not None
     return ok, 0, f"revision={rev}, tables={len(tables)}"
 
 
@@ -250,7 +247,7 @@ def _scenario_fresh_downgrade_upgrade_roundtrip(tmp: Path) -> tuple[bool, int, s
         downgrade_rev == "0001_baseline_v1_0_conversations"
         and "cases" not in mid_tables
         and "case_fact_revisions" not in mid_tables
-        and reupgrade_rev == "0002_case_memory_tables"
+        and reupgrade_rev == HEAD_DATABASE_REVISION
         and len(msgs) == 1
     )
     return ok, 0, f"downgrade={downgrade_rev}, reupgrade={reupgrade_rev}, msgs={len(msgs)}"
@@ -266,7 +263,7 @@ def _scenario_v1_0_upgrade_preserves_data(tmp: Path) -> tuple[bool, int, str]:
     created = case_repo.create_case("Linked Legacy Case", conversation_id=conv_id)
     found = case_repo.find_case_for_conversation(conv_id)
     ok = (
-        rev == "0002_case_memory_tables"
+        rev == HEAD_DATABASE_REVISION
         and len(msgs) == 1
         and msgs[0]["feedback"] == "up"
         and found is not None
@@ -281,7 +278,7 @@ def _scenario_v1_0_idempotent_reupgrade(tmp: Path) -> tuple[bool, int, str]:
     rev1 = upgrade_database(db_path)
     rev2 = upgrade_database(db_path)
     rows = ConversationRepository(db_path).messages(conv_id)
-    ok = rev1 == "0002_case_memory_tables" and rev2 == rev1 and len(rows) == 1
+    ok = rev1 == HEAD_DATABASE_REVISION and rev2 == rev1 and len(rows) == 1
     return ok, 0, f"rev1={rev1}, rev2={rev2}"
 
 

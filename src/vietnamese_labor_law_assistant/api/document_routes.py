@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import AsyncExitStack
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile
 
 from vietnamese_labor_law_assistant.decision_support.contract_comparison import (
     compare_contract_with_labor_law,
@@ -31,6 +32,8 @@ from .case_repository import (
     CaseValidationError,
 )
 from .dependencies import resolve_case_repository, resolve_document_analysis_service
+from .rate_limit import AsyncConcurrencyGuard
+from .security import resolve_request_owner
 
 _STREAM_READ_BYTES = 65536
 
@@ -91,43 +94,52 @@ def create_document_router() -> APIRouter:
 
     @router.post("", response_model=DocumentUploadResponse, status_code=201)
     async def upload_case_document(
+        request: Request,
         case_id: str,
         file: Annotated[UploadFile, File()],
         case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
         doc_service: Annotated[DocumentAnalysisService, Depends(resolve_document_analysis_service)],
         owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> DocumentUploadResponse:
-        if case_repo.deployment_profile == "public":
+        public_upload_allowed = bool(
+            getattr(request.app.state, "document_public_upload_enabled", False)
+        )
+        if case_repo.deployment_profile == "public" and not public_upload_allowed:
             await file.close()
             raise HTTPException(
                 status_code=403,
                 detail=UploadRejectionCode.PUBLIC_UPLOAD_DISABLED.value,
             )
+        effective_owner = resolve_request_owner(request, owner_id)
         try:
-            case_repo.get_case(case_id, owner_id=owner_id)
+            case_repo.get_case(case_id, owner_id=effective_owner)
         except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
             await file.close()
             raise _map_document_repo_error(exc) from exc
 
         raw_bytes = await _read_bounded_upload_bytes(file, doc_service.policy.max_compressed_bytes)
 
-        try:
-            parsed = await asyncio.to_thread(
-                doc_service.ingest_and_parse,
-                case_id=case_id,
-                filename=file.filename,
-                content_type=file.content_type,
-                raw_bytes=raw_bytes,
-                owner_id=owner_id,
-            )
-        except DocumentSecurityError as exc:
-            raise _map_security_error(exc) from exc
+        guard = getattr(request.app.state, "concurrency_guard", None)
+        async with AsyncExitStack() as stack:
+            if isinstance(guard, AsyncConcurrencyGuard):
+                await stack.enter_async_context(guard.acquire())
+            try:
+                parsed = await asyncio.to_thread(
+                    doc_service.ingest_and_parse,
+                    case_id=case_id,
+                    filename=file.filename,
+                    content_type=file.content_type,
+                    raw_bytes=raw_bytes,
+                    owner_id=effective_owner,
+                )
+            except DocumentSecurityError as exc:
+                raise _map_security_error(exc) from exc
 
         try:
             record = CaseDocumentRecord(
                 id=parsed.document_id,
                 case_id=case_id,
-                owner_id=owner_id,
+                owner_id=effective_owner,
                 stored_filename=parsed.stored_filename,
                 display_name_sanitized=parsed.display_name_sanitized,
                 media_type=parsed.media_type,
@@ -138,7 +150,7 @@ def create_document_router() -> APIRouter:
                 retention_expires_at=parsed.retention_expires_at,
                 created_at=parsed.created_at,
             )
-            stored_record = case_repo.register_document(case_id, record, owner_id=owner_id)
+            stored_record = case_repo.register_document(case_id, record, owner_id=effective_owner)
             user_refs, _ = build_guardrail_document_artifacts(parsed)
             return DocumentUploadResponse(
                 document=stored_record,
@@ -166,37 +178,43 @@ def create_document_router() -> APIRouter:
 
     @router.get("", response_model=list[CaseDocumentRecord])
     def list_case_documents(
+        request: Request,
         case_id: str,
         case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
         owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> list[CaseDocumentRecord]:
+        effective_owner = resolve_request_owner(request, owner_id)
         try:
-            return case_repo.list_documents(case_id, owner_id=owner_id)
+            return case_repo.list_documents(case_id, owner_id=effective_owner)
         except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
             raise _map_document_repo_error(exc) from exc
 
     @router.get("/{document_id}", response_model=CaseDocumentRecord)
     def get_case_document(
+        request: Request,
         case_id: str,
         document_id: str,
         case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
         owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> CaseDocumentRecord:
+        effective_owner = resolve_request_owner(request, owner_id)
         try:
-            return case_repo.get_document(case_id, document_id, owner_id=owner_id)
+            return case_repo.get_document(case_id, document_id, owner_id=effective_owner)
         except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
             raise _map_document_repo_error(exc) from exc
 
     @router.get("/{document_id}/analysis", response_model=DocumentAnalysisDetailResponse)
     async def get_case_document_analysis(
+        request: Request,
         case_id: str,
         document_id: str,
         case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
         doc_service: Annotated[DocumentAnalysisService, Depends(resolve_document_analysis_service)],
         owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> DocumentAnalysisDetailResponse:
+        effective_owner = resolve_request_owner(request, owner_id)
         try:
-            doc_rec = case_repo.get_document(case_id, document_id, owner_id=owner_id)
+            doc_rec = case_repo.get_document(case_id, document_id, owner_id=effective_owner)
         except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
             raise _map_document_repo_error(exc) from exc
 
@@ -261,13 +279,15 @@ def create_document_router() -> APIRouter:
 
     @router.delete("/{document_id}", status_code=204)
     def delete_case_document(
+        request: Request,
         case_id: str,
         document_id: str,
         case_repo: Annotated[CaseRepository, Depends(resolve_case_repository)],
         owner_id: Annotated[str | None, Header(alias="X-Owner-ID")] = None,
     ) -> None:
+        effective_owner = resolve_request_owner(request, owner_id)
         try:
-            deleted = case_repo.delete_document(case_id, document_id, owner_id=owner_id)
+            deleted = case_repo.delete_document(case_id, document_id, owner_id=effective_owner)
         except (CaseNotFoundError, CaseOwnershipError, CaseRepositoryError) as exc:
             raise _map_document_repo_error(exc) from exc
         if not deleted.deleted:

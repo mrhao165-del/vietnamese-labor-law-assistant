@@ -10,7 +10,11 @@ from docx import Document
 from fastapi.testclient import TestClient
 
 from vietnamese_labor_law_assistant.api.case_repository import CaseRepository
-from vietnamese_labor_law_assistant.api.db_schema import current_database_revision, upgrade_database
+from vietnamese_labor_law_assistant.api.db_schema import (
+    HEAD_DATABASE_REVISION,
+    current_database_revision,
+    upgrade_database,
+)
 from vietnamese_labor_law_assistant.api.main import create_app
 from vietnamese_labor_law_assistant.common.settings import Settings
 from vietnamese_labor_law_assistant.document_analysis.models import (
@@ -81,8 +85,8 @@ def _scan_only_pdf_bytes() -> bytes:
 def test_week11_document_lifecycle_guardrail_and_delete_cascade(tmp_path: Path) -> None:
     db_path = tmp_path / "week11.sqlite3"
     uploads_root = tmp_path / "uploads"
-    assert upgrade_database(db_path) == "0002_case_memory_tables"
-    assert current_database_revision(db_path) == "0002_case_memory_tables"
+    assert upgrade_database(db_path) == HEAD_DATABASE_REVISION
+    assert current_database_revision(db_path) == HEAD_DATABASE_REVISION
 
     settings = Settings(app_db_path=db_path, document_storage_root=uploads_root)
     app = create_app(settings, semantic_scorer=_ReadyScorer())
