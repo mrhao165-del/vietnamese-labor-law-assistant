@@ -105,6 +105,20 @@ async def test_article_reference_inside_case_description_is_not_forced_to_direct
 
 
 @pytest.mark.asyncio
+async def test_situation_request_with_notice_phrase_uses_structured_router() -> None:
+    structured = FakeStructuredRouter(RequestMode.CASE_ANALYSIS)
+    question = (
+        "Tôi muốn đơn phương nghỉ việc ngay nhưng chưa rõ cần báo trước bao lâu, "
+        "hãy phân tích tình huống giúp tôi."
+    )
+
+    mode = await OuterRequestModeRouter(structured).route(question)
+
+    assert mode is RequestMode.CASE_ANALYSIS
+    assert structured.questions == [question]
+
+
+@pytest.mark.asyncio
 async def test_incidental_article_reference_without_lookup_language_uses_structured_router() -> (
     None
 ):

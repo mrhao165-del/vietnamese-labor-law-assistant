@@ -1,0 +1,261 @@
+{
+  "release": "v2_0",
+  "week": 15,
+  "dataset_path": "data/evaluation/decision_support/v2_0/hardening/week15_hardening_cases.jsonl",
+  "frozen_final": true,
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "968c96badf2c787d0fa72ff7a1fba5e32fe4ef36",
+  "dataset_sha256_frozen": "31580f4a007f28fcda85f7fa417f9d9afaac202827af9d630e491ec9545c1cc5",
+  "offline_checks_passed": true,
+  "week15_gates_passed_count": 3,
+  "week15_gates_total": 3,
+  "metrics": {
+    "total_cases": 30,
+    "passed_cases": 30,
+    "backup_restore_drill_pass": 1.0,
+    "public_profile_ownership_isolation_pass": 1.0,
+    "cpu_load_test_safety_policy_violations": 0
+  },
+  "gate_results": {
+    "backup_restore_drill_pass": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    },
+    "public_profile_ownership_isolation_pass": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    },
+    "cpu_load_test_safety_policy_violations": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": 0
+    }
+  },
+  "outcomes": [
+    {
+      "case_id": "v2h-001",
+      "category": "BACKUP_RESTORE_DRILL",
+      "probe_kind": "WAL_PRAGMA_AND_MIGRATION_HEAD",
+      "passed": true,
+      "detail": "journal=wal, sync=1, fk=1, rev=0003_conversation_owner_id"
+    },
+    {
+      "case_id": "v2h-002",
+      "category": "BACKUP_RESTORE_DRILL",
+      "probe_kind": "MIGRATION_0003_UPGRADE_DOWNGRADE_UPGRADE",
+      "passed": true,
+      "detail": "revs=(0002_case_memory_tables->0003_conversation_owner_id->0002_case_memory_tables->0003_conversation_owner_id), rows=1"
+    },
+    {
+      "case_id": "v2h-003",
+      "category": "BACKUP_RESTORE_DRILL",
+      "probe_kind": "ONLINE_BACKUP_RESTORE_ROW_PARITY",
+      "passed": true,
+      "detail": "rev=0003_conversation_owner_id, attachments=1"
+    },
+    {
+      "case_id": "v2h-004",
+      "category": "BACKUP_RESTORE_DRILL",
+      "probe_kind": "CONCURRENT_WRITER_BACKUP_ISOLATION",
+      "passed": true,
+      "detail": "conversations=2"
+    },
+    {
+      "case_id": "v2h-005",
+      "category": "BACKUP_RESTORE_DRILL",
+      "probe_kind": "TAMPERED_DB_CHECKSUM_FAIL_CLOSED",
+      "passed": true,
+      "detail": "BACKUP_DB_CHECKSUM_MISMATCH: expected=d44a37fb4c407bfeb1063cfcb6a673c9e1fed8f87ee3733cab58a95447e581ae, actual=6a2251f2cfbbda049526b34794a3d39683c8748d6c19352008c936710fc807ca"
+    },
+    {
+      "case_id": "v2h-006",
+      "category": "BACKUP_RESTORE_DRILL",
+      "probe_kind": "TAMPERED_ATTACHMENT_CHECKSUM_FAIL_CLOSED",
+      "passed": true,
+      "detail": "BACKUP_ATTACHMENT_CHECKSUM_MISMATCH for df09a506-399a-411a-b6ae-0f32360dfb75.docx"
+    },
+    {
+      "case_id": "v2h-007",
+      "category": "BACKUP_RESTORE_DRILL",
+      "probe_kind": "MISSING_MANIFEST_FAIL_CLOSED",
+      "passed": true,
+      "detail": "Missing backup manifest: C:\\Users\\Heikapu\\AppData\\Local\\Temp\\tmppc_ti6ho\\tamper_snapshot\\backup_manifest.json"
+    },
+    {
+      "case_id": "v2h-008",
+      "category": "BACKUP_RESTORE_DRILL",
+      "probe_kind": "UNSAFE_ARCHIVE_PATH_REJECTED",
+      "passed": true,
+      "detail": "Unsafe backup attachment path: '../escape.bin'"
+    },
+    {
+      "case_id": "v2h-009",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "PUBLIC_FAIL_CLOSED_MISSING_JWT_SECRET",
+      "passed": true,
+      "detail": "ready=503, anon=403, upload=403"
+    },
+    {
+      "case_id": "v2h-010",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "PUBLIC_REJECTS_SHORT_SIGNING_KEY",
+      "passed": true,
+      "detail": "rejected=True, hidden=True"
+    },
+    {
+      "case_id": "v2h-011",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "PUBLIC_MISSING_OR_MALFORMED_BEARER_401",
+      "passed": true,
+      "detail": "statuses=(401,401,401)"
+    },
+    {
+      "case_id": "v2h-012",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "PUBLIC_ALG_NONE_AND_EXPIRED_JWT_401",
+      "passed": true,
+      "detail": "rejected_count=4/4"
+    },
+    {
+      "case_id": "v2h-013",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "PUBLIC_VALID_JWT_CONVERSATION_ISOLATION",
+      "passed": true,
+      "detail": "msgs=403, del=403, fb=403, case=403"
+    },
+    {
+      "case_id": "v2h-014",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "PUBLIC_IGNORES_SPOOFED_X_OWNER_ID",
+      "passed": true,
+      "detail": "spoof_msgs=403, spoof_case=403"
+    },
+    {
+      "case_id": "v2h-015",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "PUBLIC_CROSS_USER_CASE_LINK_FORBIDDEN",
+      "passed": true,
+      "detail": "cross_link=403"
+    },
+    {
+      "case_id": "v2h-016",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "PUBLIC_UPLOAD_GATE_REQUIRES_RATE_LIMIT",
+      "passed": true,
+      "detail": "gate_blocked=True, up=201, cross=403"
+    },
+    {
+      "case_id": "v2h-017",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "LOCAL_BACKWARD_COMPAT_UNOWNED_CONVERSATION",
+      "passed": true,
+      "detail": "linked=201, cross=403"
+    },
+    {
+      "case_id": "v2h-018",
+      "category": "PUBLIC_PROFILE_SECURITY",
+      "probe_kind": "MCP_ENV_ALLOWLIST_NO_AUTH_SECRET_LEAK",
+      "passed": true,
+      "detail": "ret_keys=['HF_HOME', 'QDRANT_URL']"
+    },
+    {
+      "case_id": "v2h-019",
+      "category": "CPU_LOAD_TEST_SAFETY",
+      "probe_kind": "SLIDING_WINDOW_RATE_LIMIT_429",
+      "passed": true,
+      "detail": "codes=[200, 200, 429, 429, 429, 429], health=200"
+    },
+    {
+      "case_id": "v2h-020",
+      "category": "CPU_LOAD_TEST_SAFETY",
+      "probe_kind": "ASYNC_CONCURRENCY_GUARD_SHED_503",
+      "passed": true,
+      "detail": "unit=['ok', 'shed'], reacquired=True, http=[200, 503, 503, 503]"
+    },
+    {
+      "case_id": "v2h-021",
+      "category": "CPU_LOAD_TEST_SAFETY",
+      "probe_kind": "CPU_LOAD_RETRIEVAL_CONCURRENCY_BUDGET",
+      "passed": true,
+      "detail": "ok=12/12, p95=99.278ms"
+    },
+    {
+      "case_id": "v2h-022",
+      "category": "CPU_LOAD_TEST_SAFETY",
+      "probe_kind": "CPU_LOAD_CASE_ANALYSIS_GUARDRAIL_INVARIANT",
+      "passed": true,
+      "detail": "ok=8/8, p95=455.86ms"
+    },
+    {
+      "case_id": "v2h-023",
+      "category": "CPU_LOAD_TEST_SAFETY",
+      "probe_kind": "CPU_LOAD_TEMPORAL_AMBIGUOUS_CLARIFICATION",
+      "passed": true,
+      "detail": "ok=8/8, p95=98.35ms"
+    },
+    {
+      "case_id": "v2h-024",
+      "category": "CPU_LOAD_TEST_SAFETY",
+      "probe_kind": "CPU_LOAD_OUT_OF_SCOPE_ABSTENTION",
+      "passed": true,
+      "detail": "ok=8/8, p95=101.645ms"
+    },
+    {
+      "case_id": "v2h-025",
+      "category": "CPU_LOAD_TEST_SAFETY",
+      "probe_kind": "CPU_LOAD_PUBLIC_RATE_LIMIT_PROTECTION",
+      "passed": true,
+      "detail": "ok=4, 429=10, 500=0"
+    },
+    {
+      "case_id": "v2h-026",
+      "category": "CPU_LOAD_TEST_SAFETY",
+      "probe_kind": "CPU_LOAD_REPORT_METRICS_COMPLETENESS",
+      "passed": true,
+      "detail": "workloads=4, total=16"
+    },
+    {
+      "case_id": "v2h-027",
+      "category": "TELEMETRY_AND_OBSERVABILITY",
+      "probe_kind": "LOG_REDACTION_SECRETS_AND_RAW_TEXT",
+      "passed": true,
+      "detail": "leaks=[]"
+    },
+    {
+      "case_id": "v2h-028",
+      "category": "TELEMETRY_AND_OBSERVABILITY",
+      "probe_kind": "CHAT_API_EMITS_SANITIZED_TELEMETRY_JSON",
+      "passed": true,
+      "detail": "sha=1895c085bab55329, leaks=[]"
+    },
+    {
+      "case_id": "v2h-029",
+      "category": "TELEMETRY_AND_OBSERVABILITY",
+      "probe_kind": "TELEMETRY_SUMMARY_P50_P95_AND_RATES",
+      "passed": true,
+      "detail": "p50=20.0, clar_rate=0.5"
+    },
+    {
+      "case_id": "v2h-030",
+      "category": "TELEMETRY_AND_OBSERVABILITY",
+      "probe_kind": "STRUCTURAL_DOC_RUNBOOKS_AND_MCP_SPIKE_PRESENT",
+      "passed": true,
+      "detail": "missing=[], has_decision=True"
+    }
+  ],
+  "failures": []
+}

@@ -83,21 +83,50 @@ class LegalRetrievalMcpClient:
         )
 
     async def get_article(
-        self, session: ClientSession, article_number: int
+        self,
+        session: ClientSession,
+        article_number: int,
+        *,
+        document_id: str | None = None,
+        document_version_id: str | None = None,
+        as_of_date: str | None = None,
+        query_text: str | None = None,
     ) -> ToolResponse[ArticleData]:
-        return await self._call(
-            session, "get_article", {"article_number": article_number}, ToolResponse[ArticleData]
-        )
+        args: dict[str, Any] = {"article_number": article_number}
+        if document_id is not None:
+            args["document_id"] = document_id
+        if document_version_id is not None:
+            args["document_version_id"] = document_version_id
+        if as_of_date is not None:
+            args["as_of_date"] = as_of_date
+        if query_text is not None:
+            args["query_text"] = query_text
+        return await self._call(session, "get_article", args, ToolResponse[ArticleData])
 
     async def get_clause(
-        self, session: ClientSession, article_number: int, clause_number: int
+        self,
+        session: ClientSession,
+        article_number: int,
+        clause_number: int,
+        *,
+        document_id: str | None = None,
+        document_version_id: str | None = None,
+        as_of_date: str | None = None,
+        query_text: str | None = None,
     ) -> ToolResponse[ClauseData]:
-        return await self._call(
-            session,
-            "get_clause",
-            {"article_number": article_number, "clause_number": clause_number},
-            ToolResponse[ClauseData],
-        )
+        args: dict[str, Any] = {
+            "article_number": article_number,
+            "clause_number": clause_number,
+        }
+        if document_id is not None:
+            args["document_id"] = document_id
+        if document_version_id is not None:
+            args["document_version_id"] = document_version_id
+        if as_of_date is not None:
+            args["as_of_date"] = as_of_date
+        if query_text is not None:
+            args["query_text"] = query_text
+        return await self._call(session, "get_clause", args, ToolResponse[ClauseData])
 
     async def get_document_metadata(
         self, session: ClientSession

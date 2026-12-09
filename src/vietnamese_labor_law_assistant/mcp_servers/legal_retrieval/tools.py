@@ -6,12 +6,14 @@ import hashlib
 import time
 import uuid
 from collections.abc import Callable
-from typing import Any, Protocol
+from datetime import date
+from typing import Any, Protocol, cast
 
 import structlog
 from pydantic import ValidationError
 
 from vietnamese_labor_law_assistant.retrieval.errors import (
+    AmbiguousDocumentError,
     ArticleNotFoundError,
     ClauseNotFoundError,
     DenseBackendUnavailableError,
@@ -23,6 +25,7 @@ from vietnamese_labor_law_assistant.retrieval.errors import (
     RerankerUnavailableError,
     RetrievalError,
     SparseIndexUnavailableError,
+    TemporalResolutionError,
     UnsupportedRetrievalModeError,
 )
 from vietnamese_labor_law_assistant.retrieval.metadata import (
@@ -35,6 +38,7 @@ from vietnamese_labor_law_assistant.retrieval.models import (
     RetrievedChunk,
     SearchResponse,
 )
+from vietnamese_labor_law_assistant.retrieval.temporal import LegalQueryContext
 
 from .schemas import (
     ArticleData,
@@ -66,6 +70,18 @@ _ERRORS: tuple[tuple[type[RetrievalError], str, str, bool], ...] = (
     ),
     (ArticleNotFoundError, "ARTICLE_NOT_FOUND", "Không tìm thấy Điều luật được yêu cầu.", False),
     (ClauseNotFoundError, "CLAUSE_NOT_FOUND", "Không tìm thấy Khoản được yêu cầu.", False),
+    (
+        AmbiguousDocumentError,
+        "AMBIGUOUS_DOCUMENT",
+        "Nhiều văn bản pháp luật cùng khớp yêu cầu; vui lòng nêu rõ tên hoặc số hiệu văn bản.",
+        False,
+    ),
+    (
+        TemporalResolutionError,
+        "TEMPORAL_RESOLUTION_UNAVAILABLE",
+        "Không có phiên bản văn bản pháp luật phù hợp tại mốc thời gian yêu cầu.",
+        False,
+    ),
     (
         DenseBackendUnavailableError,
         "DENSE_BACKEND_UNAVAILABLE",
@@ -110,6 +126,40 @@ class LegalRetrieverPort(Protocol):
     def get_clause(self, article_number: int, clause_number: int) -> RetrievedChunk: ...
 
 
+class _TemporalLegalRetrieverPort(Protocol):
+    """Extended Week-14 port supporting temporal and disambiguated source resolution."""
+
+    def search(
+        self,
+        query: str,
+        top_k: int | None = None,
+        mode: str | None = None,
+        candidate_k: int | None = None,
+        filters: LegalSearchFilters | None = None,
+        include_content: bool = True,
+        include_scores: bool = True,
+        request_id: str | None = None,
+        query_context: LegalQueryContext | None = None,
+    ) -> SearchResponse: ...
+
+    def get_article(
+        self,
+        article_number: int,
+        *,
+        query_context: LegalQueryContext | None = None,
+        query_text: str | None = None,
+    ) -> ArticleResponse: ...
+
+    def get_clause(
+        self,
+        article_number: int,
+        clause_number: int,
+        *,
+        query_context: LegalQueryContext | None = None,
+        query_text: str | None = None,
+    ) -> RetrievedChunk: ...
+
+
 class LegalRetrievalToolAdapter:
     """Validated MCP operations with dependency injection for protocol-safe testing."""
 
@@ -130,6 +180,8 @@ class LegalRetrievalToolAdapter:
         clause_number: int | None = None,
         chapter_number: str | None = None,
         document_id: str | None = None,
+        document_version_id: str | None = None,
+        as_of_date: date | str | None = None,
     ) -> ToolResponse[SearchLaborLawData]:
         """Search the locked production Retrieval Engine without changing its candidate policy."""
         tool_name = "search_labor_law"
@@ -147,6 +199,8 @@ class LegalRetrievalToolAdapter:
                     "clause_number": clause_number,
                     "chapter_number": chapter_number,
                     "document_id": document_id,
+                    "document_version_id": document_version_id,
+                    "as_of_date": as_of_date,
                 }
             )
         except ValidationError:
@@ -169,12 +223,27 @@ class LegalRetrievalToolAdapter:
             lambda: self._search(payload),
         )
 
-    def get_article(self, article_number: int) -> ToolResponse[ArticleData]:
+    def get_article(
+        self,
+        article_number: int,
+        document_id: str | None = None,
+        document_version_id: str | None = None,
+        as_of_date: date | str | None = None,
+        query_text: str | None = None,
+    ) -> ToolResponse[ArticleData]:
         """Return one article in stable clause order."""
         tool_name = "get_article"
         request_id = self._request_id()
         try:
-            payload = ArticleInput.model_validate({"article_number": article_number})
+            payload = ArticleInput.model_validate(
+                {
+                    "article_number": article_number,
+                    "document_id": document_id,
+                    "document_version_id": document_version_id,
+                    "as_of_date": as_of_date,
+                    "query_text": query_text,
+                }
+            )
         except ValidationError:
             return self._error(
                 tool_name,
@@ -190,13 +259,28 @@ class LegalRetrievalToolAdapter:
             lambda: self._article(payload),
         )
 
-    def get_clause(self, article_number: int, clause_number: int) -> ToolResponse[ClauseData]:
+    def get_clause(
+        self,
+        article_number: int,
+        clause_number: int,
+        document_id: str | None = None,
+        document_version_id: str | None = None,
+        as_of_date: date | str | None = None,
+        query_text: str | None = None,
+    ) -> ToolResponse[ClauseData]:
         """Return one clause by its article and clause number."""
         tool_name = "get_clause"
         request_id = self._request_id()
         try:
             payload = ClauseInput.model_validate(
-                {"article_number": article_number, "clause_number": clause_number}
+                {
+                    "article_number": article_number,
+                    "clause_number": clause_number,
+                    "document_id": document_id,
+                    "document_version_id": document_version_id,
+                    "as_of_date": as_of_date,
+                    "query_text": query_text,
+                }
             )
         except ValidationError:
             return self._error(
@@ -220,11 +304,25 @@ class LegalRetrievalToolAdapter:
         return self._execute(tool_name, request_id, {}, self._metadata)
 
     def _search(self, payload: SearchLaborLawInput) -> SearchLaborLawData:
-        response = self._retriever_provider().search(
-            payload.query,
-            top_k=payload.top_k,
-            filters=payload.filters(),
-        )
+        retriever = self._retriever_provider()
+        if payload.document_version_id is not None or payload.as_of_date is not None:
+            ctx = LegalQueryContext(
+                document_id=payload.document_id,
+                document_version_id=payload.document_version_id,
+                as_of_date=payload.as_of_date,
+            )
+            response = cast(_TemporalLegalRetrieverPort, retriever).search(
+                payload.query,
+                top_k=payload.top_k,
+                filters=payload.filters(),
+                query_context=ctx,
+            )
+        else:
+            response = retriever.search(
+                payload.query,
+                top_k=payload.top_k,
+                filters=payload.filters(),
+            )
         seen: set[str] = set()
         rows = []
         for result in response.results:
@@ -246,7 +344,29 @@ class LegalRetrievalToolAdapter:
         )
 
     def _article(self, payload: ArticleInput) -> ArticleData:
-        article = self._retriever_provider().get_article(payload.article_number)
+        retriever = self._retriever_provider()
+        has_temporal_or_ctx = any(
+            v is not None
+            for v in (
+                payload.document_id,
+                payload.document_version_id,
+                payload.as_of_date,
+                payload.query_text,
+            )
+        )
+        if has_temporal_or_ctx:
+            ctx = LegalQueryContext(
+                document_id=payload.document_id,
+                document_version_id=payload.document_version_id,
+                as_of_date=payload.as_of_date,
+            )
+            article = cast(_TemporalLegalRetrieverPort, retriever).get_article(
+                payload.article_number,
+                query_context=ctx,
+                query_text=payload.query_text,
+            )
+        else:
+            article = retriever.get_article(payload.article_number)
         source_label = article.source_file.replace("\\", "/").rsplit("/", maxsplit=1)[-1]
         return ArticleData(
             article_number=article.article_number,
@@ -257,13 +377,38 @@ class LegalRetrievalToolAdapter:
             chapter_title=article.chapter_title,
             source_label=source_label,
             source_url=article.source_url,
+            document_version_id=article.document_version_id,
+            effective_from=article.effective_from,
+            effective_to=article.effective_to,
+            version_status=article.version_status,
             clauses=[PublicRetrievedChunk.from_retrieved_chunk(row) for row in article.clauses],
         )
 
     def _clause(self, payload: ClauseInput) -> ClauseData:
-        clause = self._retriever_provider().get_clause(
-            payload.article_number, payload.clause_number
+        retriever = self._retriever_provider()
+        has_temporal_or_ctx = any(
+            v is not None
+            for v in (
+                payload.document_id,
+                payload.document_version_id,
+                payload.as_of_date,
+                payload.query_text,
+            )
         )
+        if has_temporal_or_ctx:
+            ctx = LegalQueryContext(
+                document_id=payload.document_id,
+                document_version_id=payload.document_version_id,
+                as_of_date=payload.as_of_date,
+            )
+            clause = cast(_TemporalLegalRetrieverPort, retriever).get_clause(
+                payload.article_number,
+                payload.clause_number,
+                query_context=ctx,
+                query_text=payload.query_text,
+            )
+        else:
+            clause = retriever.get_clause(payload.article_number, payload.clause_number)
         return ClauseData.model_validate(
             PublicRetrievedChunk.from_retrieved_chunk(clause).model_dump()
         )
@@ -297,7 +442,26 @@ class LegalRetrievalToolAdapter:
             return response
         except RetrievalError as exc:
             code, message, retryable = self._map_retrieval_error(exc)
-            response = self._error(tool_name, request_id, code, message, retryable)
+            details: dict[str, str | int | float | bool | None] = {}
+            if isinstance(exc, AmbiguousDocumentError):
+                candidate_ids = ", ".join(
+                    str(item.get("document_id") or "")
+                    for item in exc.candidate_documents
+                    if item.get("document_id")
+                )
+                candidate_summary = "; ".join(
+                    f"{item.get('title') or item.get('document_id')}"
+                    f" ({item.get('document_number') or item.get('document_id')})"
+                    for item in exc.candidate_documents
+                )
+                details = {
+                    "candidate_count": len(exc.candidate_documents),
+                    "candidate_document_ids": candidate_ids,
+                    "candidate_documents_summary": candidate_summary,
+                }
+            elif isinstance(exc, TemporalResolutionError):
+                details = {"reason_code": exc.reason_code}
+            response = self._error(tool_name, request_id, code, message, retryable, details=details)
             self._log(
                 tool_name,
                 request_id,
@@ -334,11 +498,23 @@ class LegalRetrievalToolAdapter:
             return response
 
     def _error(
-        self, tool_name: str, request_id: str, code: str, message: str, retryable: bool
+        self,
+        tool_name: str,
+        request_id: str,
+        code: str,
+        message: str,
+        retryable: bool,
+        *,
+        details: dict[str, str | int | float | bool | None] | None = None,
     ) -> ToolResponse[Any]:
         return ToolResponse(
             ok=False,
-            error=ToolError(code=code, message=message, retryable=retryable),
+            error=ToolError(
+                code=code,
+                message=message,
+                retryable=retryable,
+                details=details or {},
+            ),
             meta=ToolMeta(tool=tool_name, request_id=request_id),
         )
 

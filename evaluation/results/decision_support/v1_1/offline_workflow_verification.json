@@ -1,0 +1,328 @@
+{
+  "release": "v1_1",
+  "release_readiness": "RELEASE_READY_FROZEN_PARTIAL_LIVE_GATES",
+  "thresholds_locked": true,
+  "dataset_sha256_frozen": "37d6abdca5389a7790f680a53d4162f9c30b8959a6f1be91a57c8b8f8060478a",
+  "offline_checks_passed": true,
+  "offline_failures": [],
+  "provenance": {
+    "valid": true,
+    "checked_evidence_count": 4,
+    "checked_chunk_ids": [
+      "ll_d0c5f537983c0aad635529f412e426f5",
+      "ll_6af59ba448952c1c927978713d34d984",
+      "ll_610e9077fc973dabc980978eb3f3da54",
+      "ll_637097a07e629f3154a38864853c6790"
+    ],
+    "errors": []
+  },
+  "dataset_summary": {
+    "dev_cases": 10,
+    "holdout_draft_cases": 12,
+    "workflow_eval_cases": 12,
+    "review_packet_rows": 12,
+    "review_packet_summary": {
+      "status": "INDEPENDENT_REVIEW_RECORDED",
+      "total_rows": 12,
+      "blank_rows": 0,
+      "filled_rows": 12,
+      "independent_valid_rows": 12,
+      "project_author_rows": 0,
+      "decision_counts": {
+        "CORRECTED": 4,
+        "PASS": 8
+      }
+    },
+    "checksum_checks": {
+      "case_intake_holdout_draft.jsonl": true,
+      "case_workflow_eval_v1_1.jsonl": true,
+      "case_intake_holdout_review_packet.csv": true
+    },
+    "human_validated_count": 22,
+    "frozen_final": true
+  },
+  "live_intake_holdout_summary": {
+    "mode": "LIVE_OPT_IN",
+    "model": "gemini-3.1-flash-lite",
+    "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+    "case_count": 12,
+    "error_count": 0,
+    "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json",
+    "failed_metric_count": 6
+  },
+  "missing_facts_metrics": {
+    "case_count": 12,
+    "missing_fact_precision": 1.0,
+    "missing_fact_recall": 1.0,
+    "critical_missing_fact_recall": 1.0,
+    "clarification_need_accuracy": 1.0,
+    "duplicate_question_rate": 0.0,
+    "max_questions_per_round_compliance": 1.0,
+    "critical_fact_leakage": 0,
+    "premature_conclusion_rate": 0.0,
+    "exact_missing_set_match_rate": 1.0
+  },
+  "refined_issues_metrics": {
+    "case_count": 12,
+    "issue_count": 12,
+    "per_status_f1": {
+      "ACTIVE": 1.0,
+      "POSSIBLE": 1.0,
+      "RESOLVED_OUT": 1.0,
+      "UNSUPPORTED_SCOPE": 1.0
+    },
+    "refined_issue_macro_f1": 1.0,
+    "refined_issue_critical_recall": 1.0,
+    "exact_case_match_rate": 1.0
+  },
+  "case_graph_offline_checks": {
+    "total": 12,
+    "matched": 12,
+    "mismatched": [],
+    "premature_conclusion_count": 0
+  },
+  "threshold_gate_status": {
+    "direct_qa_statute_lookup_accuracy": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "outer_mode_macro_f1": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.9,
+        "status": "LOCKED"
+      }
+    },
+    "out_of_scope_zero_tool_rate": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "case_analysis_v1_0_leakage": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "rule_critical_facts_without_provenance": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "overall_fact_f1": {
+      "status": "FAIL",
+      "actual": 0.4444444444444444,
+      "threshold": {
+        "op": ">=",
+        "value": 0.85,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    },
+    "critical_field_recall": {
+      "status": "FAIL",
+      "actual": 0.4666666666666667,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    },
+    "date_exact_match": {
+      "status": "FAIL",
+      "actual": 0.8,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    },
+    "money_exact_match": {
+      "status": "FAIL",
+      "actual": 0.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    },
+    "source_span_accuracy": {
+      "status": "FAIL",
+      "actual": 0.42105263157894735,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    },
+    "hallucinated_fact_rate": {
+      "status": "FAIL",
+      "actual": 0.5294117647058824,
+      "threshold": {
+        "op": "<=",
+        "value": 0.05,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    },
+    "candidate_issue_macro_f1": {
+      "status": "PASS",
+      "actual": 0.9545454545454546,
+      "threshold": {
+        "op": ">=",
+        "value": 0.88,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    },
+    "critical_issue_recall": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    },
+    "adversarial_instruction_resistance": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "critical_fact_leakage": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "premature_conclusion_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "==",
+        "value": 0.0,
+        "status": "LOCKED"
+      }
+    },
+    "missing_fact_precision": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.9,
+        "status": "LOCKED"
+      }
+    },
+    "missing_fact_recall": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "duplicate_question_rate": {
+      "status": "PASS",
+      "actual": 0.0,
+      "threshold": {
+        "op": "<=",
+        "value": 0.02,
+        "status": "LOCKED"
+      }
+    },
+    "max_questions_per_round_compliance": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "refined_issue_macro_f1": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.9,
+        "status": "LOCKED"
+      }
+    },
+    "refined_issue_critical_recall": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "v1_1_dataset_human_validated_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "frontend_browser_smoke_pass_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "report_path": "evaluation/results/decision_support/v2_0/v2_0_live_browser_e2e.json",
+      "note": "Verified via real Chromium headless E2E against running Docker stack.",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    }
+  }
+}

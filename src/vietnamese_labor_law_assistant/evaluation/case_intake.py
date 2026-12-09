@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from statistics import fmean
@@ -27,8 +28,8 @@ class CaseIntakeEvaluationCase(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    case_id: str = Field(pattern=r"^dsi-dev-\d{3}$")
-    dataset_version: str = Field(pattern=r"^v1_1_dev$")
+    case_id: str = Field(pattern=r"^dsi-(?:dev|holdout(?:_draft)?)-\d{3}$")
+    dataset_version: str = Field(pattern=r"^v1_1_(?:dev|holdout(?:_draft)?)$")
     source_text: str = Field(min_length=1, max_length=16000)
     source_ref: str = Field(pattern=r"^user_message:[A-Za-z0-9_-]{1,80}$")
     expected_result: CaseIntakeResult
@@ -103,7 +104,7 @@ FactSignature = tuple[str, str, str]
 
 
 def load_case_intake_evaluation_cases(path: Path) -> list[CaseIntakeEvaluationCase]:
-    """Load and validate the unfrozen Week-2 development dataset."""
+    """Load and validate a v1.1 Case Intake evaluation dataset."""
 
     cases = [
         CaseIntakeEvaluationCase.model_validate_json(line)
@@ -153,7 +154,8 @@ def case_intake_dataset_summary(cases: Sequence[CaseIntakeEvaluationCase]) -> di
         "record_count": len(cases),
         "issue_coverage": issue_coverage,
         "human_validated_count": sum(case.human_validated for case in cases),
-        "frozen_final": False,
+        "frozen_final": bool(cases)
+        and all(case.human_validated and case.review_status == "PASS" for case in cases),
     }
 
 
@@ -254,13 +256,18 @@ def case_intake_metrics(
 
 
 async def run_case_intake_evaluation(
-    cases: Sequence[CaseIntakeEvaluationCase], extractor: CaseIntakeExtractor
+    cases: Sequence[CaseIntakeEvaluationCase],
+    extractor: CaseIntakeExtractor,
+    *,
+    inter_case_delay_seconds: float = 0.0,
 ) -> CaseIntakeEvaluationRun:
     """Run an injected extractor; offline fakes keep unit tests entirely local."""
 
     rows: list[CaseIntakePrediction] = []
     by_case: dict[str, CaseIntakeResult | None] = {}
-    for case in cases:
+    for index, case in enumerate(cases):
+        if index > 0 and inter_case_delay_seconds > 0:
+            await asyncio.sleep(inter_case_delay_seconds)
         try:
             result = await extractor.extract(
                 CaseIntakeInput(source_text=case.source_text, source_ref=case.source_ref)
@@ -277,13 +284,20 @@ async def run_case_intake_evaluation(
 
 
 async def run_live_case_intake_evaluation(
-    cases: Sequence[CaseIntakeEvaluationCase], settings: Settings
+    cases: Sequence[CaseIntakeEvaluationCase],
+    settings: Settings,
+    *,
+    inter_case_delay_seconds: float = 0.0,
 ) -> CaseIntakeEvaluationRun:
     """Explicit live-only profile; callers must opt in and supply configured Settings."""
 
     if not settings.llm_configured:
         raise RuntimeError("LIVE_EVAL_NOT_CONFIGURED")
-    return await run_case_intake_evaluation(cases, OpenAIStructuredCaseIntakeExtractor(settings))
+    return await run_case_intake_evaluation(
+        cases,
+        OpenAIStructuredCaseIntakeExtractor(settings),
+        inter_case_delay_seconds=inter_case_delay_seconds,
+    )
 
 
 def _fact_signature(fact: CaseFact) -> FactSignature:

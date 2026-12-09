@@ -311,7 +311,7 @@ class AgentService:
             if (kind == "retrieval") != is_retrieval:
                 continue
             arguments = self._arguments_for(call, state)
-            result, trace, error = await self._execute_tool(
+            result, trace, error, candidate_summary = await self._execute_tool_raw(
                 state,
                 call,
                 arguments,
@@ -323,6 +323,18 @@ class AgentService:
             updates["tool_calls_used"] = used
             if error:
                 updates["errors"] = [*updates.get("errors", state.get("errors", [])), error]
+                if error.get("code") == "AMBIGUOUS_DOCUMENT":
+                    clarification = (
+                        f"Có nhiều văn bản pháp luật cùng phù hợp ({candidate_summary}). "
+                        "Bạn vui lòng nêu rõ tên hoặc số hiệu văn bản và mốc thời gian áp dụng."
+                        if candidate_summary
+                        else "Có nhiều văn bản pháp luật cùng phù hợp với yêu cầu. "
+                        "Bạn vui lòng nêu rõ tên hoặc số hiệu văn bản áp dụng."
+                    )
+                    updates["route_status"] = WorkflowStatus.CLARIFICATION_REQUIRED.value
+                    updates["clarification_question"] = clarification
+                    updates["final_answer"] = clarification
+                    break
                 if tool is ToolName.GET_ARTICLE and error.get("code") == "ARTICLE_NOT_FOUND":
                     missing_targets.append(
                         {
@@ -382,6 +394,17 @@ class AgentService:
         gateway: ToolGateway,
         used: int,
     ) -> tuple[dict[str, Any] | None, ToolTrace, dict[str, Any] | None]:
+        result, trace, err, _ = await self._execute_tool_raw(state, call, arguments, gateway, used)
+        return result, trace, err
+
+    async def _execute_tool_raw(
+        self,
+        state: AgentState,
+        call: PlannedToolCall,
+        arguments: dict[str, Any],
+        gateway: ToolGateway,
+        used: int,
+    ) -> tuple[dict[str, Any] | None, ToolTrace, dict[str, Any] | None, str | None]:
         tool = call.tool_name
         try:
             self.policy.ensure_budget(used)
@@ -390,6 +413,7 @@ class AgentService:
                 None,
                 self._trace(state, call, arguments, "blocked", 0, 0, exc.code, used),
                 self._error(exc),
+                None,
             )
         started_at, started = self._now(), time.perf_counter()
         retry_count = 0
@@ -423,9 +447,17 @@ class AgentService:
                 )
                 if not response.get("ok"):
                     error = AgentError("tool returned a public error")
-                    error.code = str(response.get("error", {}).get("code", "TOOL_ERROR"))
-                    return None, trace, self._error(error)
-                return response, trace, None
+                    err_payload = response.get("error", {})
+                    error.code = str(err_payload.get("code", "TOOL_ERROR"))
+                    candidate_summary: str | None = None
+                    if error.code == "AMBIGUOUS_DOCUMENT":
+                        raw_details = err_payload.get("details")
+                        if isinstance(raw_details, dict) and raw_details.get(
+                            "candidate_documents_summary"
+                        ):
+                            candidate_summary = str(raw_details["candidate_documents_summary"])
+                    return None, trace, self._error(error), candidate_summary
+                return response, trace, None, None
             except TimeoutError:
                 last_error = ToolTimeoutError("tool timeout")
             except (ToolProtocolError, ValueError, KeyError):
@@ -443,6 +475,7 @@ class AgentService:
             None,
             self._trace(state, call, arguments, "error", started, retry_count, error.code, used),
             self._error(error),
+            None,
         )
 
     def _validate_tool_response(self, response: Any, tool: ToolName) -> None:
@@ -756,7 +789,12 @@ class AgentService:
                         )
                     )
                     retrieval_ids.append(str(item["chunk_id"]))
-        registry = CanonicalSourceRegistry(get_settings().guardrail_canonical_source_path)
+        existing_registry = getattr(self.guardrail_service, "registry", None)
+        registry = (
+            existing_registry
+            if existing_registry is not None and callable(getattr(existing_registry, "get", None))
+            else CanonicalSourceRegistry(get_settings().guardrail_canonical_source_path)
+        )
         for response in (state.get("calculator_result") or {}).get("responses", []):
             for basis in response.get("data", {}).get("legal_basis", []):
                 chunk = registry.get(basis.get("source_chunk_id", ""))
@@ -1106,13 +1144,39 @@ class AgentService:
 
         if not explicit_articles or output.requires_clarification:
             return output
+        planned_articles: set[int] = set()
+        for call in output.tool_plan:
+            if call.tool_name in {ToolName.GET_ARTICLE, ToolName.GET_CLAUSE}:
+                article_arg = call.arguments.get("article_number")
+                if isinstance(article_arg, int) and not isinstance(article_arg, bool):
+                    planned_articles.add(article_arg)
+        missing_explicit_articles = [
+            num for num in explicit_articles if num not in planned_articles
+        ]
         replace_search = output.intent is AgentIntent.RETRIEVAL_AND_CALCULATOR and any(
             call.tool_name is ToolName.SEARCH_LABOR_LAW for call in output.tool_plan
         )
-        if output.intent is not AgentIntent.OUT_OF_SCOPE and not replace_search:
+        replace_mismatched_combined = (
+            output.intent is AgentIntent.RETRIEVAL_AND_CALCULATOR
+            and bool(missing_explicit_articles)
+        )
+        if (
+            output.intent is not AgentIntent.OUT_OF_SCOPE
+            and not replace_search
+            and not replace_mismatched_combined
+        ):
             return output
+        drop_tools = (
+            {ToolName.SEARCH_LABOR_LAW, ToolName.GET_ARTICLE, ToolName.GET_CLAUSE}
+            if replace_mismatched_combined
+            else {ToolName.SEARCH_LABOR_LAW}
+        )
         retained = [
-            call for call in output.tool_plan if call.tool_name is not ToolName.SEARCH_LABOR_LAW
+            call.model_copy(update={"sequence": idx})
+            for idx, call in enumerate(
+                (call for call in output.tool_plan if call.tool_name not in drop_tools),
+                start=1,
+            )
         ]
         for article_number in explicit_articles:
             retained.append(
@@ -1124,9 +1188,13 @@ class AgentService:
                     purpose="retrieve explicitly requested legal article",
                 )
             )
+        calculator_tools = {
+            ToolName.CALCULATE_NOTICE_PERIOD,
+            ToolName.CALCULATE_CONTRACT_DURATION,
+        }
         intent = (
             AgentIntent.RETRIEVAL_AND_CALCULATOR
-            if any(call.tool_name is ToolName.CALCULATE_NOTICE_PERIOD for call in retained)
+            if any(call.tool_name in calculator_tools for call in retained)
             else AgentIntent.RETRIEVAL_ONLY
         )
         data = output.model_dump(mode="python")

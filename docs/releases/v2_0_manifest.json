@@ -1,0 +1,212 @@
+{
+  "schema_version": "1.0",
+  "release": "v2.0",
+  "phase": "D",
+  "status": "RELEASE_READY_FROZEN",
+  "generated_at_utc": "2026-12-09T03:38:53.020723+00:00",
+  "head_commit_sha": "89f636fd4baa2e972bf7d215acedd1c7ca73b0bd",
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "968c96badf2c787d0fa72ff7a1fba5e32fe4ef36",
+  "frozen_final": true,
+  "dataset_sha256_frozen": "31580f4a007f28fcda85f7fa417f9d9afaac202827af9d630e491ec9545c1cc5",
+  "dependency_policy": {
+    "v2_0_new_dependencies_added": 0,
+    "v1_3_lockfile_manifest": "docs/releases/v1_3_lockfile_manifest.json",
+    "v1_0_historical_manifest": "evaluation/results/week12/final_release_manifest.json",
+    "mcp_sdk_policy": "mcp>=1.28.1,<2 kept through v2.0; Spec 2026-07-28 migration deferred post-v2.0 per docs/architecture/mcp_compatibility_spike.md"
+  },
+  "runtime_configuration": {
+    "selected_retrieval_config": "R2_H2_C10_O5_L512_B1",
+    "embedding_model": "BAAI/bge-m3",
+    "reranker_model": "BAAI/bge-reranker-v2-m3",
+    "guardrail_thresholds": {
+      "lower": 0.35,
+      "high": 0.75
+    },
+    "alembic_head_revision": "0003_conversation_owner_id",
+    "sqlite_pragmas": [
+      "journal_mode=WAL",
+      "synchronous=NORMAL",
+      "foreign_keys=ON"
+    ]
+  },
+  "corpus_scope": {
+    "v1_0_frozen_snapshot": {
+      "path": "data/processed/labor_law_clauses.jsonl",
+      "chunk_count": 682,
+      "article_count": 220,
+      "unchanged": true
+    },
+    "v2_0_temporal_extensions": "5-entity Legal Corpus Identity v2 registry, llv2_* versioned chunk IDs, half-open [effective_from, effective_to) Qdrant/BM25S parity, SourceResolver, and fail-closed Calculator/Decision RuleResolver"
+  },
+  "verification_summary": {
+    "v2_0_locked_gates_passed": 13,
+    "v2_0_locked_gates_total": 13,
+    "v2_0_draft_cases_passed": 126,
+    "v2_0_draft_cases_total": 126,
+    "prior_release_offline_status": {
+      "v1_1": "PASS",
+      "v1_2": "PASS",
+      "v1_3": "PASS"
+    },
+    "frontend_checks": {
+      "typecheck": "tsc --noEmit -p tsconfig.app.json",
+      "lint": "eslint .",
+      "test": "node tests/run-tests.mjs (12/12)",
+      "build": "vite build",
+      "audit": "npm audit --omit=dev --audit-level=high (0 vulnerabilities)"
+    },
+    "latency_report_summary": {
+      "offline_cpu_load_passed": true,
+      "offline_safety_policy_violations": 0,
+      "historical_v1_2_live_cpu_p50_ms": 15893.099
+    }
+  },
+  "report_checksums": {
+    "v2_0_release_summary_sha256": "73f8a74b7ef7774acd163b8a16d0c440aa216dc38a3c44804c5228c3f2af184c",
+    "v2_0_checksums_sha256": "b62df0cea175ebff02d0244ad58186aa99689bab23f65c7d81077d872a1e657b"
+  },
+  "checksums": {
+    "pyproject.toml": {
+      "sha256": "8a81480ca866344be3279810106891cfb0054bcb2d3b7dca994437ab61c9bfd9",
+      "size_bytes": 2060
+    },
+    "uv.lock": {
+      "sha256": "b075931a13ad743248ab5a365d13c1cc627a13d0bc54e6ba9cc2915d4022879e",
+      "size_bytes": 306394
+    },
+    "compose.yaml": {
+      "sha256": "dcff63cead56ce00a9fd742608bbf1b5f58ec61834d1d1dffc62a5164b3023d7",
+      "size_bytes": 2194
+    },
+    "frontend/package.json": {
+      "sha256": "b56127196115baa871db8adcef265ad6a5a60e331d0d2517443047275ce72bb1",
+      "size_bytes": 914
+    },
+    "frontend/package-lock.json": {
+      "sha256": "e4f2e71b15db60f8e2f67820990d52bcd0fe985c7ac8ff53005a34a1a090c7d9",
+      "size_bytes": 147013
+    },
+    "docs/releases/v1_3_lockfile_manifest.json": {
+      "sha256": "edb46d54978a69101d2c97d27b9b522e3ae28acb6ffb5bdcef92f81148fb0a8c",
+      "size_bytes": 1592
+    },
+    "docs/decision_support/thresholds_registry.json": {
+      "sha256": "9f0bacbadddf7bcd83ef54cafad96178b4c9f975370f7b3844a2dd90d1224a0d",
+      "size_bytes": 15743
+    },
+    "data/raw/labor_law.docx": {
+      "sha256": "1386441b1f513defdd55186d7e65b8432dcac87c2e0d78676de25facb9c5e6ff",
+      "size_bytes": 169018
+    },
+    "data/processed/labor_law_clauses.jsonl": {
+      "sha256": "62d4f98ba376260231663c779824651f60b82c0f968244ace95e478d20dbbcd3",
+      "size_bytes": 775225
+    },
+    "data/processed/labor_law_articles.jsonl": {
+      "sha256": "b2188ce4aadce048dd103f903dcea09f22ba12c54d4b11bb4a5447bb7953f265",
+      "size_bytes": 356484
+    },
+    "data/evaluation/decision_support/v2_0/week13_corpus_identity_cases.jsonl": {
+      "sha256": "fa0843ec272b456aacd0c6c73f9522b71a140e6868d159afb442ae1a1f7f7855",
+      "size_bytes": 5693
+    },
+    "data/evaluation/decision_support/v2_0/temporal/week14_temporal_cases.jsonl": {
+      "sha256": "381bb710634b09e5594f5ab1b02196254ac914c3ee78b9f4cf4d0ebfe8a9cbb0",
+      "size_bytes": 16353
+    },
+    "data/evaluation/decision_support/v2_0/hardening/week15_hardening_cases.jsonl": {
+      "sha256": "2014ac8451421f4f72da02a336b9dd00e7c682855313803097a4d46df425a741",
+      "size_bytes": 11767
+    },
+    "data/evaluation/decision_support/v2_0/security/week16_adversarial_security_cases.jsonl": {
+      "sha256": "5ffbd82467bb7cd1afb1e7d48f54d8404e3a14ad13eee261b1f111560032a3b0",
+      "size_bytes": 12087
+    },
+    "evaluation/review/v2_0_independent_review_packet.csv": {
+      "sha256": "2cd6e9838948ee7a4feaa4ad8cd54ddbc51946e3d753df1547152ffea29456bd",
+      "size_bytes": 112388
+    },
+    "evaluation/results/decision_support/v2_0/week13_corpus_identity_verification.json": {
+      "sha256": "d3638dda417ba251a965ef8aaa6597b917bbe3cb8966935e16c588125aada3d4",
+      "size_bytes": 7371
+    },
+    "evaluation/results/decision_support/v2_0/week14_temporal_retrieval_verification.json": {
+      "sha256": "bbd8acd84f0ebdf2dab70b42a0d53483d035059492cda2acb38a11304a496118",
+      "size_bytes": 10853
+    },
+    "evaluation/results/decision_support/v2_0/week15_hardening_verification.json": {
+      "sha256": "c2cec7fa96e10de263aba72c50c59268d1a4d2a73e7469ebef2698070665b4af",
+      "size_bytes": 8111
+    },
+    "evaluation/results/decision_support/v2_0/week16_adversarial_security_verification.json": {
+      "sha256": "b491ea5b7d7a5f0118a79921a17ec566afdb7cfdcc98bcf5e3df09c6b4411502",
+      "size_bytes": 9532
+    },
+    "evaluation/results/decision_support/v2_0/live_week11_smoke.json": {
+      "sha256": "9655aa65e02487e32f0b0058933a1002782f3c359408e6eb4e38d807d503d513",
+      "size_bytes": 13063
+    },
+    "evaluation/results/decision_support/v2_0/v2_0_live_docker_e2e_smoke.json": {
+      "sha256": "df746267bf7ab0e7c414a53d70182fe58759804b2bb35a5ac1442688f9d4f7aa",
+      "size_bytes": 4359
+    },
+    "evaluation/results/decision_support/v2_0/v2_0_live_browser_e2e.json": {
+      "sha256": "1cdc0ba5f13672b1698ac91f08b6f1f0a6e8a74082d639b694c63042df54f38d",
+      "size_bytes": 983
+    },
+    "evaluation/results/decision_support/v2_0/v2_0_latency_cost_report.json": {
+      "sha256": "6f121b2efe4f29ba0d1fb860d95a7eaf9c3ab4058bd8fde3568f76a8bd126383",
+      "size_bytes": 3303
+    },
+    "evaluation/results/decision_support/v2_0/v2_0_release_summary.json": {
+      "sha256": "73f8a74b7ef7774acd163b8a16d0c440aa216dc38a3c44804c5228c3f2af184c",
+      "size_bytes": 5432
+    },
+    "docs/architecture/adr_temporal_identity_v2.md": {
+      "sha256": "aca48a2365dcb175956c3d1aacbc989e92ad905738de6316efb9da51dcb94813",
+      "size_bytes": 5960
+    },
+    "docs/architecture/mcp_compatibility_spike.md": {
+      "sha256": "dacd57c1723702b85a5be455397cbbebe7032b4f767a0726ad05171a1ddd5e66",
+      "size_bytes": 7911
+    },
+    "docs/operations/backup_restore.md": {
+      "sha256": "c0a82fc6f41a5d684c6f85007c417a7909d19ebcb80a5517a99f695e9f45feeb",
+      "size_bytes": 4878
+    },
+    "docs/operations/index_rebuild_and_checksums.md": {
+      "sha256": "1e8d84d3cd483f7a75924f18d0989fcdc9b61bda8fd48efd1f60a230581aae78",
+      "size_bytes": 3849
+    },
+    "docs/operations/deployment_profiles.md": {
+      "sha256": "4e9a59d3312140c8507787a052e425127714a31d6f453fe7824f9d94ad400eeb",
+      "size_bytes": 5410
+    },
+    "docs/releases/v2_0_release_checklist.md": {
+      "sha256": "b06fec762b70b3d5d374026b4586b0e28b5f30a4fc87e3df39b7e7b673598cb8",
+      "size_bytes": 6715
+    },
+    "docs/releases/v2_0_release_notes.md": {
+      "sha256": "49a5797ce571fd3b0e2606cee21ae9c4fc54730a07ff3c9670f8abdaadeb87ca",
+      "size_bytes": 7869
+    }
+  },
+  "non_legal_advice_disclaimer_vi": "Hệ thống chỉ phục vụ tra cứu và hỗ trợ ra quyết định có căn cứ trên nguồn dữ liệu đã nạp; không thay thế luật sư, công ty luật hay tư vấn pháp lý chính thức.",
+  "independent_human_review": {
+    "status": "INDEPENDENT_REVIEW_RECORDED",
+    "total_rows": 126,
+    "blank_rows": 0,
+    "filled_rows": 126,
+    "independent_valid_rows": 126,
+    "project_author_rows": 0,
+    "decision_counts": {
+      "CORRECTED": 10,
+      "PASS": 116
+    }
+  },
+  "known_limitations": [
+    "Static DOCX/PDF extraction without silent OCR refuses scan-only PDFs with NEEDS_OCR."
+  ],
+  "pending_external_verification": []
+}

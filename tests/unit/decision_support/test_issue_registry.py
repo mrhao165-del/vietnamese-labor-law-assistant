@@ -1,187 +1,193 @@
-"""Offline contract tests for the stable Week-3 issue registry."""
+"""Offline tests for Week 3 IssueRegistry contracts, isolation, and canonical provenance."""
 
 from __future__ import annotations
+
+import ast
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from vietnamese_labor_law_assistant.calculator.rules import DURATION_RULES, NOTICE_RULES
-from vietnamese_labor_law_assistant.decision_support.enums import (
-    AssertionMode,
-    VerificationStatus,
-)
 from vietnamese_labor_law_assistant.decision_support.issue_registry import (
-    ISSUE_REGISTRY,
-    ApplicabilityScope,
-    CalculatorCapability,
-    FactKey,
+    SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,
+    SOURCE_CHUNK_ARTICLE_35_CLAUSE_1,
+    SOURCE_CHUNK_ARTICLE_35_CLAUSE_2,
+    SOURCE_CHUNK_ARTICLE_97_CLAUSE_4,
+    AcceptancePolicy,
+    CalculatorRequirement,
+    EvidenceRequirement,
+    FactCriticality,
+    FactRequirement,
     IssueDefinition,
     IssueRegistry,
+    default_issue_registry,
+    validate_registry_provenance,
 )
 from vietnamese_labor_law_assistant.decision_support.issues import IssueCode
 
+DECISION_SUPPORT_DIR = (
+    Path(__file__).resolve().parents[3]
+    / "src"
+    / "vietnamese_labor_law_assistant"
+    / "decision_support"
+)
 
-def _definition_payload(issue_code: IssueCode) -> dict[str, object]:
-    definition = ISSUE_REGISTRY.lookup(issue_code)
-    assert definition is not None
-    return definition.model_dump(mode="python")
+
+def test_default_registry_covers_all_issue_codes_and_validates_provenance() -> None:
+    registry = default_issue_registry()
+    assert registry.version == "v1.1"
+    assert registry.issue_codes() == frozenset(IssueCode)
+    assert registry.contains(IssueCode.CONTRACT_TERM)
+    assert registry.contains(IssueCode.EMPLOYEE_UNILATERAL_TERMINATION)
+
+    report = validate_registry_provenance(registry)
+    assert report.valid is True
+    assert report.checked_evidence_count == 4
+    assert report.errors == ()
+    assert set(report.checked_chunk_ids) == {
+        SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,
+        SOURCE_CHUNK_ARTICLE_35_CLAUSE_1,
+        SOURCE_CHUNK_ARTICLE_35_CLAUSE_2,
+        SOURCE_CHUNK_ARTICLE_97_CLAUSE_4,
+    }
 
 
-def test_registry_contains_every_supported_candidate_issue_in_stable_order() -> None:
-    assert ISSUE_REGISTRY.supported_issue_codes == tuple(IssueCode)
-    assert ISSUE_REGISTRY.supported_issue_codes == (
-        IssueCode.CONTRACT_TERM,
-        IssueCode.EMPLOYEE_UNILATERAL_TERMINATION,
+def test_registry_lookup_and_unregistered_error() -> None:
+    registry = default_issue_registry()
+    defn = registry.get(IssueCode.CONTRACT_TERM)
+    assert defn.requirement_for("CONTRACT_TYPE") is not None
+    assert defn.requirement_for("UNKNOWN_KEY") is None
+
+    subset_registry = IssueRegistry(version="subset", issues=(defn,))
+    assert subset_registry.contains(IssueCode.EMPLOYEE_UNILATERAL_TERMINATION) is False
+    with pytest.raises(KeyError):
+        subset_registry.get(IssueCode.EMPLOYEE_UNILATERAL_TERMINATION)
+
+
+def test_provenance_validation_reports_synthetic_mismatches() -> None:
+    registry = default_issue_registry()
+    missing_report = validate_registry_provenance(registry, canonical_records=[])
+    assert missing_report.valid is False
+    assert len(missing_report.errors) == 4
+
+    wrong_records = [
+        {
+            "chunk_id": SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,
+            "article_number": 999,
+            "clause_number": 9,
+            "point_labels": ["x"],
+        }
+    ]
+    mismatch_report = validate_registry_provenance(registry, canonical_records=wrong_records)
+    assert mismatch_report.valid is False
+    assert any("article_number=999" in err for err in mismatch_report.errors)
+    assert any("clause_number=9" in err for err in mismatch_report.errors)
+    assert any("missing point_labels" in err for err in mismatch_report.errors)
+
+
+def test_registry_schema_validators_enforce_consistency() -> None:
+    with pytest.raises(ValidationError):
+        FactRequirement(
+            fact_key="CONTRACT_TYPE",
+            accepted_fact_types=("TEXT",),
+            criticality=FactCriticality.CRITICAL,
+            acceptance_policy=AcceptancePolicy.EXPLICIT_ONLY,
+            information_value=90,
+            satisfied_by_any_of=("CONTRACT_TYPE",),
+            prompt_hint_vi="Prompt?",
+        )
+
+    with pytest.raises(ValidationError):
+        FactRequirement(
+            fact_key="CONTRACT_TYPE",
+            accepted_fact_types=("TEXT", "TEXT"),
+            criticality=FactCriticality.CRITICAL,
+            information_value=90,
+            prompt_hint_vi="Prompt?",
+        )
+
+    with pytest.raises(ValidationError):
+        FactRequirement(
+            fact_key="CONTRACT_TYPE",
+            accepted_fact_types=("TEXT",),
+            criticality=FactCriticality.CRITICAL,
+            information_value=90,
+            non_exact_fact_keys=("invalid_key",),
+            prompt_hint_vi="Prompt?",
+        )
+
+    base_req = FactRequirement(
+        fact_key="CONTRACT_TYPE",
+        accepted_fact_types=("TEXT",),
+        criticality=FactCriticality.CRITICAL,
+        information_value=90,
+        prompt_hint_vi="Loại hợp đồng?",
+    )
+    base_ev = EvidenceRequirement(
+        evidence_id="EVR-1",
+        article_number=20,
+        clause_number=1,
+        canonical_chunk_ids=(SOURCE_CHUNK_ARTICLE_20_CLAUSE_1,),
+        description_vi="Điều 20",
     )
 
+    with pytest.raises(ValidationError):
+        IssueDefinition(
+            issue_code=IssueCode.CONTRACT_TERM,
+            title_vi="Title",
+            applicability_scope_vi="Scope",
+            fact_requirements=(base_req, base_req),
+            evidence_requirements=(base_ev,),
+        )
 
-@pytest.mark.parametrize("issue_code", tuple(IssueCode))
-def test_registry_lookup_is_deterministic(issue_code: IssueCode) -> None:
-    first = ISSUE_REGISTRY.lookup(issue_code)
-    second = ISSUE_REGISTRY.lookup(issue_code.value)
+    with pytest.raises(ValidationError):
+        IssueDefinition(
+            issue_code=IssueCode.CONTRACT_TERM,
+            title_vi="Title",
+            applicability_scope_vi="Scope",
+            fact_requirements=(
+                FactRequirement(
+                    fact_key="CONTRACT_TYPE",
+                    accepted_fact_types=("TEXT",),
+                    criticality=FactCriticality.CRITICAL,
+                    information_value=90,
+                    satisfied_by_any_of=("UNDEFINED_FACT",),
+                    prompt_hint_vi="Prompt?",
+                ),
+            ),
+            evidence_requirements=(base_ev,),
+        )
 
-    assert first is second
-    assert first is not None
-    assert first.issue_code is issue_code
+    with pytest.raises(ValidationError):
+        IssueDefinition(
+            issue_code=IssueCode.CONTRACT_TERM,
+            title_vi="Title",
+            applicability_scope_vi="Scope",
+            fact_requirements=(base_req,),
+            evidence_requirements=(base_ev,),
+            calculator_requirements=(
+                CalculatorRequirement(
+                    tool_name="calculate_notice_period",
+                    required_fact_keys=("MISSING_REQ_KEY",),
+                ),
+            ),
+        )
 
 
-def test_unknown_issue_lookup_is_safe() -> None:
-    assert ISSUE_REGISTRY.lookup("EMPLOYER_TERMINATION") is None
-
-
-def test_required_facts_use_closed_policies_and_critical_facts_are_a_subset() -> None:
-    for definition in ISSUE_REGISTRY.definitions:
-        required_keys = tuple(requirement.fact_key for requirement in definition.required_facts)
-
-        assert required_keys
-        assert set(definition.critical_facts) <= set(required_keys)
-        for requirement in definition.required_facts:
-            assert requirement.accepted_assertion_modes == (
-                AssertionMode.EXPLICIT,
-                AssertionMode.INFERRED,
-            )
-            assert requirement.accepted_verification_statuses == (VerificationStatus.UNVERIFIED,)
-            assert requirement.role.strip()
-
-
-def test_registry_metadata_is_bounded_to_current_sources_and_calculators() -> None:
-    contract_term = ISSUE_REGISTRY.lookup(IssueCode.CONTRACT_TERM)
-    termination = ISSUE_REGISTRY.lookup(IssueCode.EMPLOYEE_UNILATERAL_TERMINATION)
-
-    assert contract_term is not None and termination is not None
-    assert contract_term.applicability_scope is ApplicabilityScope.CONTRACT_TYPE_AND_DURATION
-    assert contract_term.calculator_needs[0].capability is CalculatorCapability.CONTRACT_DURATION
-    assert contract_term.calculator_needs[0].input_fact_keys == (
-        FactKey.CONTRACT_TYPE,
-        FactKey.CONTRACT_START_DATE,
-        FactKey.CONTRACT_END_DATE,
+def test_week3_modules_stay_isolated_from_runtime_and_llm_packages() -> None:
+    forbidden_prefixes = (
+        "openai",
+        "vietnamese_labor_law_assistant.agent",
+        "vietnamese_labor_law_assistant.api",
+        "vietnamese_labor_law_assistant.calculator",
+        "vietnamese_labor_law_assistant.mcp_clients",
+        "vietnamese_labor_law_assistant.mcp_servers",
     )
-    assert {(need.article, need.clause) for need in contract_term.evidence_needs} == {(20, 1)}
-
-    assert termination.applicability_scope is ApplicabilityScope.EMPLOYEE_UNILATERAL_TERMINATION
-    assert termination.calculator_needs[0].capability is CalculatorCapability.NOTICE_PERIOD
-    assert termination.calculator_needs[0].input_fact_keys == (
-        FactKey.CONTRACT_TYPE,
-        FactKey.NOTICE_SPECIAL_CASE,
-        FactKey.EMPLOYEE_ROLE,
-    )
-    assert {(need.article, need.clause) for need in termination.evidence_needs} == {
-        (35, 1),
-        (35, 2),
-        (97, 4),
-    }
-
-
-def test_every_evidence_need_is_an_existing_calculator_legal_basis() -> None:
-    canonical_bases = {
-        (basis.document_id, basis.article, basis.clause, basis.source_chunk_id)
-        for rule in (*DURATION_RULES, *NOTICE_RULES)
-        for basis in rule.legal_basis
-    }
-
-    for definition in ISSUE_REGISTRY.definitions:
-        for need in definition.evidence_needs:
-            assert (
-                need.document_id,
-                need.article,
-                need.clause,
-                need.source_chunk_id,
-            ) in canonical_bases
-
-
-def test_duplicate_issue_definitions_fail_closed() -> None:
-    definition = ISSUE_REGISTRY.definitions[0]
-
-    with pytest.raises(ValidationError, match="issue codes must be unique"):
-        IssueRegistry(definitions=(definition, definition))
-
-
-def test_registry_rejects_missing_or_noncanonical_issue_definitions() -> None:
-    with pytest.raises(ValidationError, match="cover every supported issue"):
-        IssueRegistry(definitions=(ISSUE_REGISTRY.definitions[0],))
-    with pytest.raises(ValidationError, match="canonical IssueCode order"):
-        IssueRegistry(definitions=tuple(reversed(ISSUE_REGISTRY.definitions)))
-
-
-def test_duplicate_required_fact_fails_closed() -> None:
-    payload = _definition_payload(IssueCode.CONTRACT_TERM)
-    required_facts = list(payload["required_facts"])  # type: ignore[arg-type]
-    payload["required_facts"] = [*required_facts, required_facts[0]]
-
-    with pytest.raises(ValidationError, match="required fact keys must be unique"):
-        IssueDefinition.model_validate(payload)
-
-
-def test_critical_fact_outside_required_facts_fails_closed() -> None:
-    payload = _definition_payload(IssueCode.CONTRACT_TERM)
-    payload["critical_facts"] = [*payload["critical_facts"], FactKey.EVENT_TIME]  # type: ignore[misc]
-
-    with pytest.raises(ValidationError, match="critical facts must be required"):
-        IssueDefinition.model_validate(payload)
-
-
-def test_unknown_issue_and_fact_keys_fail_closed() -> None:
-    issue_payload = _definition_payload(IssueCode.CONTRACT_TERM)
-    issue_payload["issue_code"] = "EMPLOYER_TERMINATION"
-    with pytest.raises(ValidationError):
-        IssueDefinition.model_validate(issue_payload)
-
-    fact_payload = _definition_payload(IssueCode.CONTRACT_TERM)
-    requirements = list(fact_payload["required_facts"])  # type: ignore[arg-type]
-    requirements[0] = {**requirements[0], "fact_key": "MODEL_INVENTED_FACT"}
-    fact_payload["required_facts"] = requirements
-    with pytest.raises(ValidationError):
-        IssueDefinition.model_validate(fact_payload)
-
-
-def test_invalid_assertion_or_verification_policy_fails_closed() -> None:
-    assertion_payload = _definition_payload(IssueCode.CONTRACT_TERM)
-    assertion_requirements = list(assertion_payload["required_facts"])  # type: ignore[arg-type]
-    assertion_requirements[0] = {
-        **assertion_requirements[0],
-        "accepted_assertion_modes": ["MODEL_ASSUMED"],
-    }
-    assertion_payload["required_facts"] = assertion_requirements
-    with pytest.raises(ValidationError):
-        IssueDefinition.model_validate(assertion_payload)
-
-    verification_payload = _definition_payload(IssueCode.CONTRACT_TERM)
-    verification_requirements = list(verification_payload["required_facts"])  # type: ignore[arg-type]
-    verification_requirements[0] = {
-        **verification_requirements[0],
-        "accepted_verification_statuses": [],
-    }
-    verification_payload["required_facts"] = verification_requirements
-    with pytest.raises(ValidationError):
-        IssueDefinition.model_validate(verification_payload)
-
-
-def test_registry_and_nested_contracts_are_immutable() -> None:
-    definition = ISSUE_REGISTRY.definitions[0]
-
-    with pytest.raises(ValidationError):
-        definition.issue_code = IssueCode.EMPLOYEE_UNILATERAL_TERMINATION
-    with pytest.raises(ValidationError):
-        definition.required_facts[0].role = "mutated"
-    with pytest.raises(AttributeError):
-        ISSUE_REGISTRY.definitions.append(definition)  # type: ignore[attr-defined]
+    for filename in ("issue_registry.py", "missing_facts.py", "clarification.py"):
+        tree = ast.parse((DECISION_SUPPORT_DIR / filename).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert not alias.name.startswith(forbidden_prefixes), (filename, alias.name)
+            elif isinstance(node, ast.ImportFrom) and node.module is not None:
+                assert not node.module.startswith(forbidden_prefixes), (filename, node.module)

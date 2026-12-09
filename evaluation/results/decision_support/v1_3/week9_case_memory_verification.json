@@ -1,0 +1,307 @@
+{
+  "release": "v1_3",
+  "week": 9,
+  "dataset_path": "data/evaluation/decision_support/v1_3/week9_case_memory_cases.jsonl",
+  "frozen_final": true,
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "f74fb5237d9928d78e590fd4db0d2d1c91705520",
+  "dataset_sha256_frozen": "1d28cc3db95c3281565c3e327e40eb45f0c738ac1d07c7f16715a1ad6567def6",
+  "offline_checks_passed": true,
+  "week9_gates_passed_count": 5,
+  "week9_gates_total": 5,
+  "metrics": {
+    "total_cases": 16,
+    "passed_cases": 16,
+    "existing_sqlite_v1_upgrade_pass": 1.0,
+    "fresh_db_migration_pass": 1.0,
+    "restart_resume_pass": 1.0,
+    "fact_revision_append_only_integrity": 1.0,
+    "delete_cascade_orphan_count": 0
+  },
+  "gate_results": {
+    "existing_sqlite_v1_upgrade_pass": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    },
+    "fresh_db_migration_pass": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    },
+    "restart_resume_pass": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    },
+    "fact_revision_append_only_integrity": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    },
+    "delete_cascade_orphan_count": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": 0
+    },
+    "timeline_event_extraction_f1": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": ">=",
+        "value": 0.85,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "timeline_date_precision_accuracy": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "ambiguous_date_in_calculator_count": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "silently_overwritten_temporal_conflicts": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "file_security_adversarial_pass_rate": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "indirect_prompt_injection_pass_rate": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "scan_only_pdf_silent_ocr_count": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "document_provenance_accuracy": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "low_confidence_fact_auto_promotion_count": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "deleted_case_lingering_attachments": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "contract_vs_law_provenance_conflation_count": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    },
+    "new_calculator_provenance_and_contract_pass": {
+      "status": "PENDING_FUTURE_WEEK",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "actual": null
+    }
+  },
+  "outcomes": [
+    {
+      "case_id": "dscm-001",
+      "category": "FRESH_DB_MIGRATION",
+      "scenario_id": "fresh_create_schema",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "revision=0003_conversation_owner_id, tables=11"
+    },
+    {
+      "case_id": "dscm-002",
+      "category": "FRESH_DB_MIGRATION",
+      "scenario_id": "fresh_downgrade_upgrade_roundtrip",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "downgrade=0001_baseline_v1_0_conversations, reupgrade=0003_conversation_owner_id, msgs=1"
+    },
+    {
+      "case_id": "dscm-003",
+      "category": "EXISTING_V1_UPGRADE",
+      "scenario_id": "v1_0_upgrade_preserves_data",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "revision=0003_conversation_owner_id, legacy_feedback=up"
+    },
+    {
+      "case_id": "dscm-004",
+      "category": "EXISTING_V1_UPGRADE",
+      "scenario_id": "v1_0_idempotent_reupgrade",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "rev1=0003_conversation_owner_id, rev2=0003_conversation_owner_id"
+    },
+    {
+      "case_id": "dscm-005",
+      "category": "EXISTING_V1_UPGRADE",
+      "scenario_id": "corrupted_v1_0_fails_closed",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "failed_closed=True"
+    },
+    {
+      "case_id": "dscm-006",
+      "category": "APPEND_ONLY_REVISION",
+      "scenario_id": "insert_first_revision",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "rev_count=1"
+    },
+    {
+      "case_id": "dscm-007",
+      "category": "APPEND_ONLY_REVISION",
+      "scenario_id": "idempotent_duplicate_skip",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "rev_count=1"
+    },
+    {
+      "case_id": "dscm-008",
+      "category": "APPEND_ONLY_REVISION",
+      "scenario_id": "same_source_supersede",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "history=2, active_rev=2"
+    },
+    {
+      "case_id": "dscm-009",
+      "category": "APPEND_ONLY_REVISION",
+      "scenario_id": "cross_source_corroboration",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "status=CORROBORATED"
+    },
+    {
+      "case_id": "dscm-010",
+      "category": "CONFLICT_PRESERVATION",
+      "scenario_id": "two_way_conflict_append_only",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "history=3, trigger_blocked=True"
+    },
+    {
+      "case_id": "dscm-011",
+      "category": "CONFLICT_PRESERVATION",
+      "scenario_id": "three_way_conflict_group",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "distinct_values=3"
+    },
+    {
+      "case_id": "dscm-012",
+      "category": "CONFLICT_PRESERVATION",
+      "scenario_id": "explicit_correction_closes_and_reopens",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "cg1=CG-CONTRACT_TYPE-001, cg2=CG-CONTRACT_TYPE-002"
+    },
+    {
+      "case_id": "dscm-013",
+      "category": "APPEND_ONLY_REVISION",
+      "scenario_id": "fact_id_collision_multi_turn",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "fact_ids=['CF-1', 'CF-MEM-0001']"
+    },
+    {
+      "case_id": "dscm-014",
+      "category": "RESTART_RESUME",
+      "scenario_id": "restart_resume_multi_conversation",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "projected_facts=2, refs=2"
+    },
+    {
+      "case_id": "dscm-015",
+      "category": "DELETE_CASCADE",
+      "scenario_id": "delete_cascade_zero_orphans",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "orphans=0, file_removed=True"
+    },
+    {
+      "case_id": "dscm-016",
+      "category": "DELETE_CASCADE",
+      "scenario_id": "public_profile_ownership_isolation",
+      "passed": true,
+      "orphan_count": 0,
+      "details": "missing_blocked=True, cross_blocked=True, cross_delete_blocked=True"
+    }
+  ],
+  "failures": []
+}

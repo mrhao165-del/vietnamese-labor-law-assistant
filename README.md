@@ -35,7 +35,7 @@ strategy, or legal representation.
   microservices.
 - Deterministic Article 20/35 calculator with canonical legal provenance.
 - Claim/citation membership, semantic support checks, and fail-closed output policy.
-- Local SQLite conversation, message, and feedback persistence.
+- Local SQLite conversation, message, feedback, and Case Memory persistence managed via SQLAlchemy 2.0 Core + Alembic (`0001` baseline + `0002` append-only Case Memory tables).
 - Reproducible offline evidence and CPU-only Docker Compose delivery.
 
 ## Current architecture
@@ -55,7 +55,7 @@ Browser
                  -> project-owned MCP stdio child: Legal Calculator
                       -> deterministic Article 20/35 rules
                  -> fail-closed citation / semantic guardrail
-            -> CASE_ANALYSIS -> finite Week-1 not-ready CaseGraph
+            -> CASE_ANALYSIS -> finite Week 4–8 CaseGraph -> EvidencePlan / DecisionRules / Guardrail v2 / DecisionOptions (stdio MCP)
             -> OUT_OF_SCOPE -> bounded refusal
 ```
 
@@ -71,32 +71,64 @@ Streamable HTTP MCP are not part of the implemented production path. See
 [design evolution](docs/architecture/design_evolution.md) for the boundary between historical
 planning and the current implementation.
 
-## v1.1 architecture being introduced
+## v1.1–v1.3 architecture and Case Memory
 
-Week 1 introduces an additive architecture contract for a future legal decision-support path. The
-frozen v1.0 direct-QA behavior remains implemented by the existing `AgentService`. The chat API now
-uses the outer composition `AssistantService -> RequestMode.DIRECT_QA -> existing AgentService`.
-`RequestMode.CASE_ANALYSIS` terminates in the finite Week-1 `CaseGraph` skeleton, and
-`RequestMode.OUT_OF_SCOPE` returns the established bounded refusal semantics.
+The frozen v1.0 direct-QA behavior remains implemented by the existing `AgentService`. The chat
+API uses the outer composition `AssistantService -> RequestMode.DIRECT_QA -> existing AgentService`.
+`RequestMode.CASE_ANALYSIS` runs the finite `CaseGraph` workflow, and `RequestMode.OUT_OF_SCOPE`
+returns the established bounded refusal semantics.
 
 `AgentIntent` and `WorkflowStatus` are unchanged v1.0 backend contracts; clarification remains an
-execution outcome, not an outer request mode. `agent/case_graph.py` provides only a finite
-fail-closed `CASE_ANALYSIS_NOT_READY` skeleton; it produces no legal conclusion and invokes no
-capability. Week 2 introduces a typed, user-message Case Intake contract, a two-code preliminary
-issue allowlist for the existing Article 20/35 capability scope, and a one-stage structured provider
-adapter with source-span validation; it is not wired into the runtime. No CaseGraph intake flow,
-document analysis, case memory, temporal versioning, decision-support rules, or additional MCP
-server is implemented. Week 3 adds an immutable issue registry, pure deterministic missing-fact
-detection, and bounded targeted clarification metadata. Clarification uses neutral field-specific
-templates, prioritizes critical and multi-issue gaps, skips caller-supplied previously requested
-fields, and asks at most three questions per round by default. It adds no LLM, retrieval, calculator,
-or runtime CaseGraph call. The separate 17-case Week-3 offline development regression pre-registers
-exact missing-fact and clarification gates; it remains unfrozen and pending human review until Week
-4. Week 4—not Week 3—owns refined-issue processing, the complete v1.1 topology and production
-`CaseGraph` connection, the frontend Case Analysis/missing-information flow, and the human-reviewed
-frozen v1.1 evaluation set and release report. Week 3 is therefore a domain-level development
-checkpoint, not a v1.1 release. See the
-[Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md).
+execution outcome, not an outer request mode. `agent/case_graph.py` implements the finite
+acyclic LangGraph workflow (`normalize_input -> case_intake -> detect_missing_facts ->
+{build_clarification | refine_issues -> evidence_request_skeleton -> optional execute_evidence_plan ->
+optional apply_case_rules -> optional verify_case_claims}`), supporting optional multi-turn
+`prior_facts`, `prior_candidate_issues`, and per-reference `source_texts_by_ref` while keeping
+parameterless `CaseGraph()` fail-closed as `CASE_ANALYSIS_NOT_READY`. The `decision_support/` and
+additive `guardrails/` capabilities include typed Case Intake (`enums`, `issues`, `models`,
+`protocols`, `intake`), verified canonical chunk `issue_registry.py`, deterministic
+`missing_facts.py`, bounded Vietnamese `clarification.py`, `issue_refinement.py` (`RefinedIssue` +
+`EvidenceRequestSkeleton`), separate `CaseAnalysisPolicy` (`policies.py`), deterministic
+`evidence_plan.py`, zero-LLM version-ready `DecisionRule` / SHA-256 provenance / application
+modules (`rules.py`, `provenance.py`, `application.py`, `service.py`), deterministic zero-LLM
+`narrative.py`, conditional `DecisionOption` builder (`options.py`), immutable domain-only
+Controlled What-If comparison (`what_if.py`, no dedicated HTTP endpoint), pure append-only Case Memory
+merge/conflict/projection rules (`case_merge.py`, zero database imports), Week-10 Legal Timeline /
+`DatePrecision` calculator date gate / temporal conflict detection (`timeline.py`, zero database or
+LLM imports), and Guardrail v2
+(`guardrails/claim_kinds.py`, `guardrails/provenance.py`, `guardrails/verifier_registry.py`,
+`guardrails/decision_support.py` wrapping unchanged `CitationGuardrailService`), paired with
+SQLAlchemy 2.0 Core + Alembic migrations (`api/db_schema.py`, `alembic/`, `api/case_models.py`,
+`api/case_repository.py`, `api/case_routes.py`, `api/document_routes.py`),
+`document_analysis/` (`models.py`, `protocols.py`, `security.py`, `parser_docx.py`, `parser_pdf.py`
+using `pymupdf` strictly without silent OCR, `provenance.py` -> `UserDocumentRef`, and
+`service.py`), `agent/case_evidence_executor.py`,
+`agent/case_guardrail_runner.py` (per-ref `source_texts_by_ref` isolation across turns), evaluation
+modules (`evaluation/case_{intake,missing_facts,refined_issues,evidence_plan,decision_rules,guardrail_v2,options_whatif,memory,timeline,document_analysis}.py`
+plus `evaluation/v1_2_review_packets.py`), additive fail-closed API fields (`request_mode`, `case_id`,
+`case_summary` filtered by released claims, including `timeline_events` and `temporal_conflicts`),
+`/api/v1/cases/{case_id}/documents` untrusted DOCX/PDF upload + `/analysis` + cascade disk cleanup (disabled on
+`public` profile until Week 15 auth/rate-limit), controlled Articles 25 & 26 Probation Calculator (`calculate_probation_terms`), and
+`v1.2`/`v1.3` React panels (`CaseAnalysisSections` + `LegalTimelineSection` + `CaseDocumentsSection`, backed by `frontend/nginx.conf` `client_max_body_size 11m;`) with fixed
+non-legal-advice disclaimer; `v2.0` Week 13 (Blocker #1: Legal Corpus Identity v2) adds backward-compatible versioned `llv2_` chunk IDs, the 5-entity canonical registry, and the 6-gate `data/staging/` review/promotion workflow (`ingestion/{identifiers,document_registry,provision_registry,versioning}.py`, `scripts/stage_legal_document_v2.py`) while keeping the frozen 682-chunk `v1.0` snapshot untouched and passing all **3/3** `LOCKED` Week 13 gates across `20/20` draft cases; and `v2.0` Week 14 (Blocker #2 & #3: Temporal Retrieval, `SourceResolver`, & `RuleResolver`) adds `LegalQueryContext` pre-top_k/pre-RRF half-open `[effective_from, effective_to)` Qdrant/BM25S parity (`retrieval/{temporal,source_resolver}.py`), `AMBIGUOUS_DOCUMENT` -> `CLARIFICATION_REQUIRED` routing across retrieval MCP and `AgentService`/`CaseGraph`, fail-closed `RULE_VERSION_UNAVAILABLE` SHA-256/window sync (`{calculator,decision_support}/rule_resolver.py`), Guardrail v2 anti-stale-version mixing (locked `0.35 / 0.75` thresholds unchanged), and `evaluation/temporal_retrieval_v2.py`, passing all **5/5** `LOCKED` Week 14 gates offline across `40/40` draft cases; `v2.0` Week 15 (Production Hardening, Telemetry, Public Profile Security & MCP Compatibility Spike) adds sanitized telemetry (`common/{logging,telemetry}.py`, `scripts/summarize_telemetry_logs.py`), SQLite `WAL`/`NORMAL` + Alembic `0003_conversation_owner_id` + online backup/restore drill (`api/backup_restore.py`, `scripts/backup_restore_drill.py`), stdlib HS256 Bearer JWT + cross-user ownership isolation + sliding-window `429` & async concurrency `503` overload shedding (`api/{security,rate_limit}.py`), operational runbooks (`docs/operations/`), separate MCP Spec 2026-07-28 compatibility spike (`docs/architecture/mcp_compatibility_spike.md`, deferring SDK migration post-`v2.0` with 0 new dependencies), and CPU load harness (`evaluation/hardening_v2.py`, `scripts/load_test_cpu_v2.py`), passing all **3/3** `LOCKED` Week 15 gates offline across `30/30` draft cases; and `v2.0` Week 16 (Full Evaluation, Adversarial Security Suite & Final Release Artefacts) adds the `36`-case adversarial security suite (`evaluation/security_and_release_v2.py`), independent human-reviewed `126`-row worksheet (`evaluation/review/v2_0_independent_review_packet.csv` exported via `evaluation/v2_0_review_packets.py` and signed by `Trần Phú Hào`: `116 PASS` / `10 CORRECTED` [all applied & verified] / `0 NEEDS_DISCUSSION`; `independent_valid_rows=126`), cross-release regressions (`v1.0` `checked=36 failed=0` & `220/220` article lookup, `v1.1–v1.3`, Frontend `typecheck`/`lint`/`test`/`build`/`npm audit`), latency/checksum reports, and [v2.0 release checklist](docs/releases/v2_0_release_checklist.md) / [v2.0 manifest](docs/releases/v2_0_manifest.json) / [v2.0 release notes](docs/releases/v2_0_release_notes.md), passing all **13/13** `LOCKED` `releases.v2_0` gates offline across `126/126` frozen cases with `0` new dependencies (`RELEASE_READY_FROZEN`; live Docker HTTP `5/5` + real Chromium browser E2E `all_passed: true` + post-E2E `dataset_sha256` holdout freeze completed). Through Week 12
+(`v1.3`), all **17/17** `LOCKED` `v1_3` gates pass offline across `102/102` frozen cases (5 Case Memory `16/16`, 4 Legal Timeline `24/24`, 6 Secure Document Analysis `30/30`, and 2 Contract Analysis & Controlled Calculator `32/32` with `contract_vs_law_provenance_conflation_count == 0`); in
+`v1.2`, all
+18 offline gates and all 3 live CPU LLM gates (`gemini-3.1-flash-lite`, `8/8` turns,
+`p50=15893.099 ms <= 30000`, `p95=49818.454 ms <= 60000`, `max_llm_calls=2 <= 3`) pass; and in `v1.1`, opt-in live `CaseIntake` runs on `gemini-3.1-flash-lite` pass `candidate_issue_macro_f1` (`0.9545 >= 0.88`) and `critical_issue_recall` (`1.0 >= 0.95`) while strict exact-tuple intake extraction scores (`overall_fact_f1=0.4444` holdout) remain below locked targets without lowering thresholds (`v1_1_live_intake_{dev,holdout}.json`). Independent human review by `Trần Phú Hào` (`v1.1` dev `10/10`, `v1.1` holdout `8 PASS / 4 CORRECTED`, `v1.2` `86 PASS / 14 CORRECTED`, `v1.3` `95 PASS / 7 CORRECTED`, `v2.0` `116 PASS / 10 CORRECTED`), live Docker/browser E2E smoke, and `v1.1–v2.0` `dataset_sha256` holdout freeze are complete (`thresholds_registry.json`). See the
+[Decision Support boundary ADR](docs/architecture/adr_decision_support_boundary.md),
+[Guardrail v2 provenance ADR](docs/architecture/adr_guardrail_v2_provenance.md),
+[Persistence & Case Memory ADR](docs/architecture/adr_persistence_case_memory.md),
+[Document Analysis boundary ADR](docs/architecture/adr_document_analysis_boundary.md),
+[Temporal Corpus Identity v2 ADR](docs/architecture/adr_temporal_identity_v2.md),
+[MCP compatibility spike](docs/architecture/mcp_compatibility_spike.md),
+[v1.3 lockfile manifest](docs/releases/v1_3_lockfile_manifest.json),
+[v1.1 release notes](docs/releases/v1_1_release_notes.md),
+[v1.2 release notes](docs/releases/v1_2_release_notes.md),
+[v1.3 release notes](docs/releases/v1_3_release_notes.md),
+[v2.0 release notes](docs/releases/v2_0_release_notes.md),
+[v2.0 release checklist](docs/releases/v2_0_release_checklist.md),
+[v2.0 manifest](docs/releases/v2_0_manifest.json), and
+[v1.1–v2.0 Decision Support specs and roadmap](docs/decision_support/README.md).
 
 ## RAG pipeline
 
@@ -275,7 +307,8 @@ Do not copy the external file into the repository. `.env` and `.env.*` remain ig
 
 - `GET /health` — process liveness.
 - `GET /ready` — corpus, retrieval, reranker, LLM configuration, semantic scorer, and SQLite checks.
-- `POST /api/v1/chat` — finite Agent chat.
+- `POST /api/v1/chat` — finite Agent chat (supports optional `case_id` resume for `CASE_ANALYSIS`).
+- `GET|POST /api/v1/cases`, `GET|DELETE /api/v1/cases/{id}`, `GET /api/v1/cases/{id}/timeline`, `GET /api/v1/cases/{id}/facts`, `POST /api/v1/cases/{id}/facts/correct`, `POST /api/v1/cases/{id}/conversations/{conversation_id}` — append-only Case Memory, Legal Timeline & cascade delete (`X-Owner-ID` enforced when `DEPLOYMENT_PROFILE=public`).
 - `GET|POST /api/v1/conversations` — local conversation history.
 - `GET /api/v1/conversations/{id}/messages` and `DELETE /api/v1/conversations/{id}`.
 - `PUT /api/v1/messages/{id}/feedback`.

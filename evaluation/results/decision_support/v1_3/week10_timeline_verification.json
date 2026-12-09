@@ -1,0 +1,349 @@
+{
+  "release": "v1_3",
+  "week": 10,
+  "dataset_path": "data/evaluation/decision_support/v1_3/week10_timeline_cases.jsonl",
+  "frozen_final": true,
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "f74fb5237d9928d78e590fd4db0d2d1c91705520",
+  "dataset_sha256_frozen": "1d28cc3db95c3281565c3e327e40eb45f0c738ac1d07c7f16715a1ad6567def6",
+  "offline_checks_passed": true,
+  "week10_gates_passed_count": 4,
+  "week10_gates_total": 4,
+  "metrics": {
+    "total_cases": 24,
+    "passed_cases": 24,
+    "timeline_event_extraction_f1": 1.0,
+    "timeline_date_precision_accuracy": 1.0,
+    "ambiguous_date_in_calculator_count": 0,
+    "silently_overwritten_temporal_conflicts": 0
+  },
+  "gate_results": {
+    "ambiguous_date_in_calculator_count": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": 0
+    },
+    "silently_overwritten_temporal_conflicts": {
+      "status": "PASS",
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "actual": 0
+    },
+    "timeline_date_precision_accuracy": {
+      "status": "PASS",
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    },
+    "timeline_event_extraction_f1": {
+      "status": "PASS",
+      "threshold": {
+        "op": ">=",
+        "value": 0.85,
+        "status": "LOCKED"
+      },
+      "actual": 1.0
+    }
+  },
+  "outcomes": [
+    {
+      "case_id": "dstl-001",
+      "category": "EXACT_EVENT_EXTRACTION",
+      "passed": true,
+      "extracted_count": 3,
+      "expected_count": 3,
+      "precision_matches": 3,
+      "precision_total": 3,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-002",
+      "category": "EXACT_EVENT_EXTRACTION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-003",
+      "category": "EXACT_EVENT_EXTRACTION",
+      "passed": true,
+      "extracted_count": 3,
+      "expected_count": 3,
+      "precision_matches": 3,
+      "precision_total": 3,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-004",
+      "category": "EXACT_EVENT_EXTRACTION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-005",
+      "category": "EXACT_EVENT_EXTRACTION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-006",
+      "category": "EXACT_EVENT_EXTRACTION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-007",
+      "category": "AMBIGUOUS_AND_RELATIVE_BLOCK",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-008",
+      "category": "AMBIGUOUS_AND_RELATIVE_BLOCK",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-009",
+      "category": "AMBIGUOUS_AND_RELATIVE_BLOCK",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-010",
+      "category": "AMBIGUOUS_AND_RELATIVE_BLOCK",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-011",
+      "category": "AMBIGUOUS_AND_RELATIVE_BLOCK",
+      "passed": true,
+      "extracted_count": 1,
+      "expected_count": 1,
+      "precision_matches": 1,
+      "precision_total": 1,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-012",
+      "category": "AMBIGUOUS_AND_RELATIVE_BLOCK",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-013",
+      "category": "AMBIGUOUS_AND_RELATIVE_BLOCK",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-014",
+      "category": "INFERRED_EVENT_GATE",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-015",
+      "category": "INFERRED_EVENT_GATE",
+      "passed": true,
+      "extracted_count": 1,
+      "expected_count": 1,
+      "precision_matches": 1,
+      "precision_total": 1,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-016",
+      "category": "TEMPORAL_CONFLICT_PRESERVATION",
+      "passed": true,
+      "extracted_count": 1,
+      "expected_count": 1,
+      "precision_matches": 1,
+      "precision_total": 1,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-017",
+      "category": "TEMPORAL_CONFLICT_PRESERVATION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-018",
+      "category": "TEMPORAL_CONFLICT_PRESERVATION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-019",
+      "category": "TEMPORAL_CONFLICT_PRESERVATION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-020",
+      "category": "TEMPORAL_CONFLICT_PRESERVATION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-021",
+      "category": "TEMPORAL_CONFLICT_PRESERVATION",
+      "passed": true,
+      "extracted_count": 2,
+      "expected_count": 2,
+      "precision_matches": 2,
+      "precision_total": 2,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-022",
+      "category": "TEMPORAL_CONFLICT_PRESERVATION",
+      "passed": true,
+      "extracted_count": 1,
+      "expected_count": 1,
+      "precision_matches": 1,
+      "precision_total": 1,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-023",
+      "category": "DURATION_NON_TRIGGER",
+      "passed": true,
+      "extracted_count": 0,
+      "expected_count": 0,
+      "precision_matches": 0,
+      "precision_total": 0,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    },
+    {
+      "case_id": "dstl-024",
+      "category": "DURATION_NON_TRIGGER",
+      "passed": true,
+      "extracted_count": 0,
+      "expected_count": 0,
+      "precision_matches": 0,
+      "precision_total": 0,
+      "ambiguous_calculator_leaks": 0,
+      "overwritten_conflicts": 0,
+      "details": "PASS"
+    }
+  ],
+  "failures": []
+}

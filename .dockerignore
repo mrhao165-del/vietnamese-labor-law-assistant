@@ -12,6 +12,8 @@ frontend/node_modules
 frontend/dist
 data/runtime/*.sqlite3
 data/runtime/*.sqlite3-*
+data/runtime/uploads/
+data/staging/
 coverage.xml
 htmlcov
 *.log

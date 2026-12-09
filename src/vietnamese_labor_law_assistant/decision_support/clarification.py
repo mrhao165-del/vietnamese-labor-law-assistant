@@ -1,275 +1,330 @@
-"""Deterministic, bounded clarification over missing-fact detector output."""
+"""Bounded, non-conclusive Vietnamese clarification planner for missing facts."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from vietnamese_labor_law_assistant.decision_support.issue_registry import FactKey
+from vietnamese_labor_law_assistant.decision_support.issue_registry import (
+    FactCriticality,
+    IssueRegistry,
+    default_issue_registry,
+)
 from vietnamese_labor_law_assistant.decision_support.issues import IssueCode
 from vietnamese_labor_law_assistant.decision_support.missing_facts import (
-    AggregatedFieldNeed,
-    IssueMissingFactResult,
-    MissingFactResult,
-    RequirementGapReason,
-    RequirementStatus,
+    MissingFactItem,
+    MissingFactReason,
+    MissingFactReport,
 )
 
-DEFAULT_MAX_QUESTIONS_PER_ROUND = 3
+_CRITICALITY_RANK: Mapping[FactCriticality, int] = {
+    FactCriticality.CRITICAL: 3,
+    FactCriticality.IMPORTANT: 2,
+    FactCriticality.OPTIONAL: 1,
+}
 
+FORBIDDEN_CONCLUSION_PHRASES_VI: tuple[str, ...] = (
+    "được nghỉ",
+    "không được nghỉ",
+    "bạn phải báo trước",
+    "cần báo trước",
+    "báo trước 45 ngày",
+    "báo trước 30 ngày",
+    "báo trước 3 ngày",
+    "báo trước 03 ngày",
+    "chỉ cần báo trước",
+    "có quyền nghỉ ngay",
+    "hợp đồng vô hiệu",
+    "kết luận cuối cùng",
+)
 
-class ClarificationReasonCode(StrEnum):
-    """Stable machine reasons for a bounded clarification result."""
-
-    NO_MISSING_FACTS = "NO_MISSING_FACTS"
-    CRITICAL_FACTS_MISSING = "CRITICAL_FACTS_MISSING"
-    REQUIRED_FACTS_MISSING = "REQUIRED_FACTS_MISSING"
-
-
-class ClarificationErrorCode(StrEnum):
-    """Fail-closed errors for malformed or unsupported clarification input."""
-
-    INVALID_QUESTION_BUDGET = "INVALID_QUESTION_BUDGET"
-    INVALID_PREVIOUS_REQUESTED_FIELD = "INVALID_PREVIOUS_REQUESTED_FIELD"
-    MALFORMED_MISSING_FACT_RESULT = "MALFORMED_MISSING_FACT_RESULT"
-    MISSING_QUESTION_TEMPLATE = "MISSING_QUESTION_TEMPLATE"
-
-
-class ClarificationError(ValueError):
-    """Typed domain error raised when safe clarification cannot be produced."""
-
-    def __init__(self, code: ClarificationErrorCode) -> None:
-        self.code = code
-        super().__init__(code.value)
-
-
-class ClarificationQuestion(BaseModel):
-    """One neutral question for one deduplicated missing field."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    fact_key: FactKey
-    question: str = Field(min_length=1, max_length=600)
-    critical: bool
-    related_issue_codes: tuple[IssueCode, ...] = Field(min_length=1)
-    requirement_reasons: tuple[RequirementGapReason, ...] = Field(min_length=1)
-    priority: int = Field(ge=1)
-
-
-class ClarificationResult(BaseModel):
-    """Bounded clarification round without legal analysis or conclusions."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    reason_code: ClarificationReasonCode
-    fields_needed: tuple[AggregatedFieldNeed, ...]
-    questions: tuple[ClarificationQuestion, ...]
-
-    @model_validator(mode="after")
-    def validate_round_contract(self) -> ClarificationResult:
-        question_keys = tuple(question.fact_key for question in self.questions)
-        if len(question_keys) != len(set(question_keys)):
-            raise ValueError("clarification question fields must be unique")
-        if not set(question_keys).issubset(field.fact_key for field in self.fields_needed):
-            raise ValueError("clarification questions must target fields_needed")
-        if tuple(question.priority for question in self.questions) != tuple(
-            range(1, len(self.questions) + 1)
-        ):
-            raise ValueError("clarification priorities must be contiguous")
-        if not self.fields_needed and (
-            self.reason_code is not ClarificationReasonCode.NO_MISSING_FACTS or self.questions
-        ):
-            raise ValueError("no missing facts must produce no questions")
-        if self.fields_needed and self.reason_code is ClarificationReasonCode.NO_MISSING_FACTS:
-            raise ValueError("missing facts require a missing-fact reason")
-        return self
-
-
-_QUESTION_TEMPLATES: dict[FactKey, str] = {
-    FactKey.CONTRACT_TYPE: (
-        "Hợp đồng lao động thuộc loại không xác định thời hạn, xác định thời hạn dưới 12 "
-        "tháng, hay xác định thời hạn từ 12 đến 36 tháng?"
+_TEMPLATES_BY_KEY: Mapping[str, str] = {
+    "CONTRACT_TYPE": (
+        "Bạn vui lòng cho biết hợp đồng lao động hiện tại là loại không xác định thời hạn, "
+        "xác định thời hạn từ 12 đến 36 tháng, hay dưới 12 tháng?"
     ),
-    FactKey.CONTRACT_START_DATE: (
-        "Ngày bắt đầu của khoảng thời gian hợp đồng cần xem xét là ngày nào?"
+    "CONTRACT_START_DATE": (
+        "Bạn vui lòng cung cấp ngày bắt đầu có hiệu lực chính xác ghi trên hợp đồng "
+        "(theo định dạng DD/MM/YYYY)?"
     ),
-    FactKey.CONTRACT_END_DATE: (
-        "Ngày kết thúc của khoảng thời gian hợp đồng cần xem xét là ngày nào?"
+    "CONTRACT_END_DATE": (
+        "Bạn vui lòng cung cấp ngày kết thúc hợp đồng chính xác ghi trên hợp đồng "
+        "(theo định dạng DD/MM/YYYY)?"
     ),
-    FactKey.NOTICE_SPECIAL_CASE: (
-        "Vui lòng mô tả các tình tiết cụ thể của việc nghỉ có thể liên quan đến trường hợp "
-        "đặc biệt về báo trước."
+    "CONTRACT_SIGNED_DATE": (
+        "Bạn vui lòng cho biết ngày ký kết hợp đồng lao động chính xác (theo định dạng DD/MM/YYYY)?"
     ),
-    FactKey.EMPLOYEE_ROLE: (
-        "Công việc hoặc chức danh của bạn là gì? Vui lòng nêu thêm nếu công việc có tính "
-        "chất đặc thù."
+    "WAGE_DUE_DATE": (
+        "Bạn vui lòng cho biết ngày đến hạn trả lương chính xác theo thỏa thuận/quy chế "
+        "(theo định dạng DD/MM/YYYY)?"
+    ),
+    "NOTICE_GIVEN_DATE": (
+        "Bạn vui lòng cho biết ngày chính xác bạn đã gửi thông báo hoặc nộp đơn xin nghỉ việc "
+        "(theo định dạng DD/MM/YYYY)?"
+    ),
+    "TERMINATION_EFFECTIVE_DATE": (
+        "Bạn vui lòng cho biết ngày dự kiến chấm dứt hợp đồng hoặc nghỉ việc chính xác "
+        "(theo định dạng DD/MM/YYYY)?"
+    ),
+    "CONTRACT_DURATION": "Thời hạn cụ thể ghi trong hợp đồng lao động là bao nhiêu tháng hoặc năm?",
+    "CONTRACT_RENEWAL_COUNT": "Hợp đồng này đã được ký lại hoặc gia hạn mấy lần?",
+    "TERMINATION_SPECIAL_CASE": (
+        "Bạn có rơi vào trường hợp đặc biệt nào (ví dụ: không được trả đủ lương, bị ngược đãi, "
+        "quấy rối tình dục tại nơi làm việc, bố trí sai công việc...) không?"
+    ),
+    "FORCE_MAJEURE_WAGE_DELAY": (
+        "Việc chậm trả lương có xuất phát từ lý do bất khả kháng mà người sử dụng lao động "
+        "đã tìm mọi biện pháp khắc phục hay không?"
+    ),
+    "EMPLOYEE_ROLE": (
+        "Công việc hiện tại của bạn là vị trí lao động thông thường hay thuộc ngành, nghề đặc thù "
+        "theo quy định riêng của Chính phủ?"
+    ),
+    "UNPAID_WAGES_DURATION": (
+        "Thông tin về thời gian bị nợ hoặc chậm trả lương hiện đang chưa thống nhất; "
+        "bạn vui lòng xác nhận chính xác tổng thời gian chậm trả lương là bao lâu?"
+    ),
+    "UNPAID_WAGES_AMOUNT": (
+        "Bạn vui lòng xác nhận số tiền lương đang bị nợ hoặc chậm trả là bao nhiêu?"
+    ),
+    "TERMINATION_INITIATOR": (
+        "Việc chấm dứt hợp đồng hiện do bạn chủ động xin nghỉ, do người sử dụng lao động "
+        "quyết định hay hai bên thỏa thuận chấm dứt?"
+    ),
+    "RESIGNATION_INTENT": (
+        "Bạn vui lòng xác nhận rõ bạn có đang có ý định tự xin nghỉ việc hay không?"
+    ),
+    "HAS_LABOR_CONTRACT": (
+        "Bạn và đơn vị sử dụng có giao kết hợp đồng lao động hay quan hệ hợp đồng dân sự/dịch vụ?"
+    ),
+    "CONTRACT_NATURE": (
+        "Bản chất thỏa thuận công việc hiện tại là hợp đồng lao động hay hợp đồng dịch vụ/dân sự?"
     ),
 }
 
 
-class TargetedClarificationBuilder:
-    """Select neutral questions from deterministic missing-fact metadata."""
+class _StrictClarificationModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
-    def build(
-        self,
-        missing_facts: MissingFactResult,
-        *,
-        previously_requested_fields: Sequence[FactKey | str] = (),
-        max_questions: int = DEFAULT_MAX_QUESTIONS_PER_ROUND,
-    ) -> ClarificationResult:
-        if isinstance(max_questions, bool) or max_questions < 1:
-            raise ClarificationError(ClarificationErrorCode.INVALID_QUESTION_BUDGET)
-        _validate_missing_fact_result(missing_facts)
-        previous = _normalize_previous_fields(previously_requested_fields)
 
-        if not missing_facts.fields_needed:
-            return ClarificationResult(
-                reason_code=ClarificationReasonCode.NO_MISSING_FACTS,
-                fields_needed=(),
-                questions=(),
+class ClarificationReasonCode(StrEnum):
+    """Structured reason explaining why clarification is requested before rule analysis."""
+
+    MISSING_CRITICAL_FACTS = "MISSING_CRITICAL_FACTS"
+    CONFLICTING_FACTS = "CONFLICTING_FACTS"
+    AMBIGUOUS_TEMPORAL_VALUE = "AMBIGUOUS_TEMPORAL_VALUE"
+    INFERRED_FACT_NEEDS_CONFIRMATION = "INFERRED_FACT_NEEDS_CONFIRMATION"
+    SPECIAL_EXCEPTION_QUALIFICATION = "SPECIAL_EXCEPTION_QUALIFICATION"
+
+
+def contains_premature_conclusion(text: str) -> bool:
+    """Return True if ``text`` leaks a legal conclusion or notice-day ruling."""
+    normalized = " ".join(text.casefold().split())
+    return any(phrase in normalized for phrase in FORBIDDEN_CONCLUSION_PHRASES_VI)
+
+
+class ClarificationQuestion(_StrictClarificationModel):
+    """Single deduplicated clarification prompt covering one fact key."""
+
+    fact_key: str = Field(min_length=1)
+    issue_codes: tuple[IssueCode, ...] = Field(min_length=1)
+    reason_code: ClarificationReasonCode
+    priority: int = Field(ge=1)
+    question_vi: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_neutral_question(self) -> ClarificationQuestion:
+        """Forbid premature legal rulings inside any generated clarification question."""
+        if contains_premature_conclusion(self.question_vi):
+            raise ValueError("clarification question must not contain a premature legal conclusion")
+        return self
+
+
+class ClarificationPlan(_StrictClarificationModel):
+    """Bounded round plan containing neutral questions without legal conclusions."""
+
+    requires_clarification: bool
+    reason_code: ClarificationReasonCode | None = None
+    fields_needed: tuple[str, ...] = ()
+    questions: tuple[ClarificationQuestion, ...] = ()
+    formatted_message_vi: str | None = None
+
+    @model_validator(mode="after")
+    def validate_plan_consistency(self) -> ClarificationPlan:
+        """Keep plan fields consistent and free of premature legal conclusions."""
+        if self.formatted_message_vi is not None and contains_premature_conclusion(
+            self.formatted_message_vi
+        ):
+            raise ValueError("formatted_message_vi must not contain a premature legal conclusion")
+
+        if not self.requires_clarification:
+            if (
+                self.reason_code is not None
+                or self.fields_needed
+                or self.questions
+                or self.formatted_message_vi is not None
+            ):
+                raise ValueError(
+                    "non-clarification plan must have empty questions, fields_needed, and message"
+                )
+            return self
+
+        if self.reason_code is None:
+            raise ValueError("clarification plan requires a non-null reason_code")
+        if not self.fields_needed:
+            raise ValueError("clarification plan requires at least one entry in fields_needed")
+        if self.formatted_message_vi is None or not self.formatted_message_vi.strip():
+            raise ValueError("clarification plan requires a non-empty formatted_message_vi")
+        return self
+
+
+def _reason_code_for_items(items: Sequence[MissingFactItem]) -> ClarificationReasonCode:
+    reasons = {item.reason for item in items}
+    fact_keys = {item.fact_key for item in items}
+    if MissingFactReason.CONFLICTING_VALUES in reasons:
+        return ClarificationReasonCode.CONFLICTING_FACTS
+    if MissingFactReason.NON_EXACT_VALUE in reasons:
+        return ClarificationReasonCode.AMBIGUOUS_TEMPORAL_VALUE
+    if MissingFactReason.INFERRED_NOT_ALLOWED in reasons:
+        return ClarificationReasonCode.INFERRED_FACT_NEEDS_CONFIRMATION
+    if MissingFactReason.CONDITIONAL_TRIGGERED in reasons or fact_keys & {
+        "TERMINATION_SPECIAL_CASE",
+        "FORCE_MAJEURE_WAGE_DELAY",
+        "EMPLOYEE_ROLE",
+    }:
+        return ClarificationReasonCode.SPECIAL_EXCEPTION_QUALIFICATION
+    return ClarificationReasonCode.MISSING_CRITICAL_FACTS
+
+
+def _render_question(
+    fact_key: str,
+    items: Sequence[MissingFactItem],
+    reason_code: ClarificationReasonCode,
+    registry: IssueRegistry,
+) -> str:
+    base = _TEMPLATES_BY_KEY.get(fact_key)
+    if base is None:
+        for item in items:
+            req = registry.get(item.issue_code).requirement_for(fact_key)
+            if req is not None:
+                base = req.prompt_hint_vi
+                break
+    if base is None:
+        base = f"Bạn vui lòng cung cấp thông tin xác thực cho mục {fact_key}?"
+
+    if reason_code == ClarificationReasonCode.CONFLICTING_FACTS:
+        if "chưa thống nhất" in base:
+            return base
+        return (
+            f"Thông tin về {fact_key} hiện có nhiều giá trị khác nhau; bạn vui lòng xác nhận "
+            f"lại chính xác: {base}"
+        )
+    if reason_code == ClarificationReasonCode.AMBIGUOUS_TEMPORAL_VALUE:
+        return f"Thông tin thời gian hiện chưa rõ mốc ngày cụ thể. {base}"
+    if reason_code == ClarificationReasonCode.INFERRED_FACT_NEEDS_CONFIRMATION:
+        return f"Thông tin hiện mới được suy đoán gián tiếp nên cần bạn xác nhận rõ: {base}"
+    return base
+
+
+def build_clarification_plan(
+    report: MissingFactReport,
+    *,
+    registry: IssueRegistry | None = None,
+    previously_asked_fact_keys: frozenset[str] = frozenset(),
+    max_questions_per_round: int = 3,
+    include_important_when_critical_missing: bool = True,
+) -> ClarificationPlan:
+    """Create a bounded, deduplicated clarification plan ranked by criticality and info value."""
+    if max_questions_per_round < 1:
+        raise ValueError("max_questions_per_round must be >= 1")
+
+    if not report.requires_clarification or not report.missing_facts:
+        return ClarificationPlan(requires_clarification=False)
+
+    active_registry = default_issue_registry() if registry is None else registry
+
+    has_critical = any(
+        item.criticality == FactCriticality.CRITICAL for item in report.missing_facts
+    )
+    candidate_items = [
+        item
+        for item in report.missing_facts
+        if include_important_when_critical_missing
+        or not has_critical
+        or item.criticality == FactCriticality.CRITICAL
+    ]
+    if not candidate_items:
+        candidate_items = list(report.missing_facts)
+
+    grouped: dict[str, list[MissingFactItem]] = defaultdict(list)
+    for item in candidate_items:
+        grouped[item.fact_key].append(item)
+
+    askable_groups: list[tuple[str, list[MissingFactItem]]] = []
+    for fact_key, items in grouped.items():
+        has_conflict = any(item.reason == MissingFactReason.CONFLICTING_VALUES for item in items)
+        if fact_key in previously_asked_fact_keys and not has_conflict:
+            continue
+        askable_groups.append((fact_key, items))
+
+    if not askable_groups:
+        remaining_keys = tuple(sorted(grouped.keys()))
+        reminder = (
+            "Các thông tin cần thiết đã được hỏi ở lượt trước nhưng hiện vẫn chưa có dữ kiện "
+            f"xác thực cho: {', '.join(remaining_keys)}. Khi bạn bổ sung đầy đủ các dữ kiện này, "
+            "hệ thống mới có thể tiếp tục đối chiếu quy định phù hợp."
+        )
+        return ClarificationPlan(
+            requires_clarification=True,
+            reason_code=_reason_code_for_items(candidate_items),
+            fields_needed=remaining_keys,
+            questions=(),
+            formatted_message_vi=reminder,
+        )
+
+    def _group_sort_key(entry: tuple[str, list[MissingFactItem]]) -> tuple[int, int, int, str]:
+        fact_key, items = entry
+        max_crit = max(_CRITICALITY_RANK[item.criticality] for item in items)
+        distinct_issues = len({item.issue_code for item in items})
+        max_info = max(item.information_value for item in items)
+        return (-max_crit, -distinct_issues, -max_info, fact_key)
+
+    ranked_groups = sorted(askable_groups, key=_group_sort_key)[:max_questions_per_round]
+
+    questions: list[ClarificationQuestion] = []
+    for index, (fact_key, items) in enumerate(ranked_groups, start=1):
+        ordered_issues = tuple(dict.fromkeys(item.issue_code for item in items))
+        q_reason = _reason_code_for_items(items)
+        question_text = _render_question(fact_key, items, q_reason, active_registry)
+        questions.append(
+            ClarificationQuestion(
+                fact_key=fact_key,
+                issue_codes=ordered_issues,
+                reason_code=q_reason,
+                priority=index,
+                question_vi=question_text,
             )
-
-        ranked = sorted(
-            enumerate(missing_facts.fields_needed),
-            key=lambda item: (
-                not bool(item[1].critical_for_issues),
-                -len(item[1].required_by_issues),
-                item[0],
-            ),
-        )
-        selected = tuple(
-            field_need for _, field_need in ranked if field_need.fact_key not in previous
-        )[:max_questions]
-        questions = tuple(
-            _build_question(priority, field_need, missing_facts)
-            for priority, field_need in enumerate(selected, start=1)
-        )
-        return ClarificationResult(
-            reason_code=(
-                ClarificationReasonCode.CRITICAL_FACTS_MISSING
-                if missing_facts.critical_missing
-                else ClarificationReasonCode.REQUIRED_FACTS_MISSING
-            ),
-            fields_needed=missing_facts.fields_needed,
-            questions=questions,
         )
 
+    top_items = [item for _, items in ranked_groups for item in items]
+    overall_reason = _reason_code_for_items(top_items)
+    fields_needed = tuple(question.fact_key for question in questions)
 
-def _normalize_previous_fields(fields: Sequence[FactKey | str]) -> frozenset[FactKey]:
-    normalized: set[FactKey] = set()
-    for field in fields:
-        try:
-            normalized.add(field if isinstance(field, FactKey) else FactKey(field))
-        except ValueError as error:
-            raise ClarificationError(
-                ClarificationErrorCode.INVALID_PREVIOUS_REQUESTED_FIELD
-            ) from error
-    return frozenset(normalized)
+    lines = [
+        "Để đối chiếu đúng quy định pháp luật lao động cho tình huống của bạn, "
+        "vui lòng làm rõ các thông tin sau:"
+    ]
+    for question in questions:
+        lines.append(f"{question.priority}. {question.question_vi}")
+    lines.append("Hệ thống chưa thể đối chiếu kết quả cụ thể khi các dữ kiện trên chưa đầy đủ.")
 
-
-def _validate_missing_fact_result(result: MissingFactResult) -> None:
-    if not result.issue_results:
-        raise ClarificationError(ClarificationErrorCode.MALFORMED_MISSING_FACT_RESULT)
-
-    issue_codes = tuple(issue.issue_code for issue in result.issue_results)
-    if len(issue_codes) != len(set(issue_codes)):
-        raise ClarificationError(ClarificationErrorCode.MALFORMED_MISSING_FACT_RESULT)
-
-    expected_fields = _expected_fields_needed(result.issue_results)
-    if result.fields_needed != expected_fields:
-        raise ClarificationError(ClarificationErrorCode.MALFORMED_MISSING_FACT_RESULT)
-    if result.critical_missing != any(issue.critical_missing for issue in result.issue_results):
-        raise ClarificationError(ClarificationErrorCode.MALFORMED_MISSING_FACT_RESULT)
-
-
-def _expected_fields_needed(
-    issue_results: tuple[IssueMissingFactResult, ...],
-) -> tuple[AggregatedFieldNeed, ...]:
-    field_order: list[FactKey] = []
-    required_by: dict[FactKey, list[IssueCode]] = {}
-    critical_for: dict[FactKey, list[IssueCode]] = {}
-
-    for issue in issue_results:
-        _validate_issue_result(issue)
-        for assessment in issue.requirements:
-            if assessment.status is RequirementStatus.SATISFIED:
-                continue
-            if assessment.fact_key not in required_by:
-                field_order.append(assessment.fact_key)
-                required_by[assessment.fact_key] = []
-                critical_for[assessment.fact_key] = []
-            required_by[assessment.fact_key].append(issue.issue_code)
-            if assessment.critical:
-                critical_for[assessment.fact_key].append(issue.issue_code)
-
-    return tuple(
-        AggregatedFieldNeed(
-            fact_key=fact_key,
-            required_by_issues=tuple(required_by[fact_key]),
-            critical_for_issues=tuple(critical_for[fact_key]),
-        )
-        for fact_key in field_order
-    )
-
-
-def _validate_issue_result(issue: IssueMissingFactResult) -> None:
-    assessment_keys = tuple(assessment.fact_key for assessment in issue.requirements)
-    if not assessment_keys or len(assessment_keys) != len(set(assessment_keys)):
-        raise ClarificationError(ClarificationErrorCode.MALFORMED_MISSING_FACT_RESULT)
-
-    satisfied = tuple(
-        assessment.fact_key
-        for assessment in issue.requirements
-        if assessment.status is RequirementStatus.SATISFIED
-    )
-    missing = tuple(
-        assessment.fact_key
-        for assessment in issue.requirements
-        if assessment.status is not RequirementStatus.SATISFIED
-    )
-    critical_missing = tuple(
-        assessment.fact_key
-        for assessment in issue.requirements
-        if assessment.critical and assessment.status is not RequirementStatus.SATISFIED
-    )
-    if (
-        issue.satisfied_fields != satisfied
-        or issue.missing_fields != missing
-        or issue.critical_missing_fields != critical_missing
-        or issue.critical_missing != bool(critical_missing)
-    ):
-        raise ClarificationError(ClarificationErrorCode.MALFORMED_MISSING_FACT_RESULT)
-
-
-def _build_question(
-    priority: int,
-    field_need: AggregatedFieldNeed,
-    missing_facts: MissingFactResult,
-) -> ClarificationQuestion:
-    template = _QUESTION_TEMPLATES.get(field_need.fact_key)
-    if template is None:
-        raise ClarificationError(ClarificationErrorCode.MISSING_QUESTION_TEMPLATE)
-
-    present_reasons = {
-        reason
-        for issue in missing_facts.issue_results
-        if issue.issue_code in field_need.required_by_issues
-        for assessment in issue.requirements
-        if assessment.fact_key is field_need.fact_key
-        and assessment.status is not RequirementStatus.SATISFIED
-        for reason in assessment.gap_reasons
-    }
-    reasons = tuple(reason for reason in RequirementGapReason if reason in present_reasons)
-    if not reasons:
-        raise ClarificationError(ClarificationErrorCode.MALFORMED_MISSING_FACT_RESULT)
-
-    return ClarificationQuestion(
-        fact_key=field_need.fact_key,
-        question=template,
-        critical=bool(field_need.critical_for_issues),
-        related_issue_codes=field_need.required_by_issues,
-        requirement_reasons=reasons,
-        priority=priority,
+    return ClarificationPlan(
+        requires_clarification=True,
+        reason_code=overall_reason,
+        fields_needed=fields_needed,
+        questions=tuple(questions),
+        formatted_message_vi="\n".join(lines),
     )

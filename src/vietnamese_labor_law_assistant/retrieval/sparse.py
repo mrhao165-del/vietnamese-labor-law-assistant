@@ -9,6 +9,7 @@ from vietnamese_labor_law_assistant.common.settings import Settings
 from .bm25_store import Bm25Store
 from .filters import matches_filters
 from .models import DenseSearchResult, LegalSearchFilters, RetrievedChunk
+from .temporal import LegalQueryContext
 
 
 class SparseRetriever:
@@ -16,24 +17,31 @@ class SparseRetriever:
         self.store, self.settings = store, settings
 
     def search(
-        self, query: str, top_k: int = 5, filters: LegalSearchFilters | None = None
+        self,
+        query: str,
+        top_k: int = 5,
+        filters: LegalSearchFilters | None = None,
+        query_context: LegalQueryContext | None = None,
     ) -> DenseSearchResult:
         if not query.strip():
             raise ValueError("query must not be blank")
         started = time.perf_counter()
         # Retrieve the complete bounded corpus before filtering. This prevents a late filter
         # from silently omitting an eligible record ranked below an unfiltered top-k.
-        candidate_count = self.store.count() if filters is not None else top_k
+        filter_active = filters is not None or query_context is not None
+        candidate_count = self.store.count() if filter_active else top_k
         hits = [
             item
             for item in self.store.search(query, candidate_count)
-            if matches_filters(item[0], filters)
+            if matches_filters(item[0], filters, query_context=query_context)
         ]
         hits = hits[:top_k]
         backend = (time.perf_counter() - started) * 1000
         results = []
         for rank, (chunk, score) in enumerate(hits, 1):
             payload = chunk.model_dump()
+            if "status" in payload and "version_status" not in payload:
+                payload["version_status"] = payload["status"]
             payload.update(
                 {
                     "rank": rank,

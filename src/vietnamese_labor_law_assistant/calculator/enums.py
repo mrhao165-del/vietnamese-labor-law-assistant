@@ -57,3 +57,34 @@ class ContractLimitStatus(StrEnum):
     AT_LIMIT = "AT_LIMIT"
     EXCEEDS_LIMIT = "EXCEEDS_LIMIT"
     NOT_APPLICABLE = "NOT_APPLICABLE"
+
+
+class ProbationJobLevel(StrEnum):
+    """Statutory tiers governing maximum probation duration under Article 25."""
+
+    ENTERPRISE_MANAGER = "ENTERPRISE_MANAGER"
+    COLLEGE_OR_HIGHER = "COLLEGE_OR_HIGHER"
+    INTERMEDIATE_OR_TECHNICAL = "INTERMEDIATE_OR_TECHNICAL"
+    OTHER_WORK = "OTHER_WORK"
+
+
+class ProbationDurationUnit(StrEnum):
+    """Duration units explicitly named in Article 25 without implicit conversion."""
+
+    CALENDAR_DAYS = "calendar_days"
+    WORKING_DAYS = "working_days"
+
+
+class ProbationComplianceStatus(StrEnum):
+    WITHIN_LIMIT = "WITHIN_LIMIT"
+    AT_LIMIT = "AT_LIMIT"
+    EXCEEDS_LIMIT = "EXCEEDS_LIMIT"
+    UNIT_MISMATCH_REQUIRES_VERIFICATION = "UNIT_MISMATCH_REQUIRES_VERIFICATION"
+    NOT_EVALUATED = "NOT_EVALUATED"
+
+
+class ProbationWageStatus(StrEnum):
+    MEETS_MINIMUM = "MEETS_MINIMUM"
+    AT_MINIMUM = "AT_MINIMUM"
+    BELOW_MINIMUM = "BELOW_MINIMUM"
+    NOT_EVALUATED = "NOT_EVALUATED"

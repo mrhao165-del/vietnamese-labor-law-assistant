@@ -39,6 +39,20 @@ async def run_demo() -> int:
             await client.calculate_contract_duration(
                 session, "FIXED_TERM", "2026-02-01", "2026-01-01"
             ),
+            await client.calculate_probation_terms(
+                session,
+                "COLLEGE_OR_HIGHER",
+                proposed_duration_value=90,
+                proposed_duration_unit="calendar_days",
+                probation_wage_vnd=15_000_000,
+                official_wage_vnd=20_000_000,
+            ),
+            await client.calculate_probation_terms(
+                session,
+                "OTHER_WORK",
+                proposed_duration_value=6,
+                proposed_duration_unit="working_days",
+            ),
         ]
     bodies = [response.model_dump(mode="json") for response in responses]
     print(
@@ -47,7 +61,12 @@ async def run_demo() -> int:
         )
     )
     expected = [
-        tools == ["calculate_notice_period", "calculate_contract_duration"],
+        tools
+        == [
+            "calculate_notice_period",
+            "calculate_contract_duration",
+            "calculate_probation_terms",
+        ],
         bodies[0]["ok"] and bodies[0]["data"]["notice_days"] == 45,
         bodies[1]["ok"] and bodies[1]["data"]["notice_days"] == 30,
         bodies[2]["ok"] and bodies[2]["data"]["unit"] == "working_days",
@@ -57,6 +76,12 @@ async def run_demo() -> int:
         bodies[6]["ok"] and bodies[6]["data"]["limit_status"] == "AT_LIMIT",
         bodies[7]["ok"] and bodies[7]["data"]["limit_status"] == "EXCEEDS_LIMIT",
         not bodies[8]["ok"] and bodies[8]["error"]["code"] == "END_DATE_BEFORE_START_DATE",
+        bodies[9]["ok"]
+        and bodies[9]["data"]["duration_status"] == "EXCEEDS_LIMIT"
+        and bodies[9]["data"]["wage_status"] == "BELOW_MINIMUM",
+        bodies[10]["ok"]
+        and bodies[10]["data"]["max_probation_unit"] == "working_days"
+        and bodies[10]["data"]["duration_status"] == "AT_LIMIT",
     ]
     return 0 if all(expected) else 1
 

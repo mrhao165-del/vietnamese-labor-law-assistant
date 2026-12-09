@@ -7,6 +7,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=cache,target=/root/.cache/uv \
     pip install --no-cache-dir uv && uv sync --frozen --no-dev --no-install-project
 COPY src ./src
+COPY alembic.ini ./
+COPY alembic ./alembic
 COPY scripts/index_dense.py ./scripts/index_dense.py
 COPY scripts/diagnose_guardrail_semantic_scorer.py ./scripts/diagnose_guardrail_semantic_scorer.py
 COPY scripts/diagnose_structured_router.py ./scripts/diagnose_structured_router.py

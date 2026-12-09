@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+ACTIVE_LOCKFILE_MANIFEST_PATH = "docs/releases/v1_3_lockfile_manifest.json"
+ALLOWED_SUPERSEDED_LOCKFILES: frozenset[str] = frozenset({"uv.lock"})
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 @dataclass(frozen=True)
@@ -37,9 +43,57 @@ def _read_json(root: Path, relative_path: str) -> dict[str, Any]:
     return value
 
 
-def discover_frozen_evidence(root: Path) -> list[FrozenEvidence]:
+def load_lockfile_supersessions(root: Path) -> dict[str, tuple[str, str]]:
+    """Load and validate authorized active lockfile checksum supersessions."""
+    manifest_path = root / ACTIVE_LOCKFILE_MANIFEST_PATH
+    if not manifest_path.is_file():
+        return {}
+    payload = _read_json(root, ACTIVE_LOCKFILE_MANIFEST_PATH)
+    raw_superseded = payload.get("superseded_lockfiles")
+    if not isinstance(raw_superseded, dict):
+        raise ValueError("active lockfile manifest must contain superseded_lockfiles object")
+    supersessions: dict[str, tuple[str, str]] = {}
+    for target, entry in raw_superseded.items():
+        if not isinstance(target, str) or target not in ALLOWED_SUPERSEDED_LOCKFILES:
+            raise ValueError(f"disallowed lockfile supersession target: {target!r}")
+        if not isinstance(entry, dict):
+            raise ValueError(f"invalid lockfile supersession entry for {target}")
+        historical = entry.get("supersedes_sha256")
+        active = entry.get("active_sha256")
+        if not isinstance(historical, str) or not _SHA256_RE.fullmatch(historical):
+            raise ValueError(f"invalid supersedes_sha256 for {target}")
+        if not isinstance(active, str) or not _SHA256_RE.fullmatch(active):
+            raise ValueError(f"invalid active_sha256 for {target}")
+        supersessions[target] = (historical, active)
+    return supersessions
+
+
+def resolve_lockfile_expected_sha256(
+    path: str,
+    historical_sha256: str,
+    supersessions: Mapping[str, tuple[str, str]],
+) -> tuple[str, str | None]:
+    """Return the active expected SHA-256 and override source if ``path`` was superseded."""
+    if path not in supersessions:
+        return (historical_sha256, None)
+    expected_historical, active_sha256 = supersessions[path]
+    if expected_historical != historical_sha256:
+        raise ValueError(
+            f"lockfile supersession base mismatch for {path}: "
+            f"expected {historical_sha256}, got {expected_historical}"
+        )
+    return (
+        active_sha256,
+        f"{ACTIVE_LOCKFILE_MANIFEST_PATH}:superseded_lockfiles[{path}].active_sha256",
+    )
+
+
+def discover_frozen_evidence(
+    root: Path, *, strict_v1_lockfiles: bool = False
+) -> list[FrozenEvidence]:
     """Read active authoritative reports and return their raw-checksum targets."""
     discovered: dict[str, FrozenEvidence] = {}
+    supersessions = {} if strict_v1_lockfiles else load_lockfile_supersessions(root)
 
     def add(path: object, expected: object, source_field: str) -> None:
         if not isinstance(path, str) or not isinstance(expected, str):
@@ -109,7 +163,15 @@ def discover_frozen_evidence(root: Path) -> list[FrozenEvidence]:
     final_manifest_path = "evaluation/results/week12/final_release_manifest.json"
     final_manifest = _read_json(root, final_manifest_path)
     for path, expected in final_manifest["checksums"].items():
-        add(path, expected, f"{final_manifest_path}:checksums[{path}]")
+        if isinstance(path, str) and isinstance(expected, str) and path in supersessions:
+            resolved_sha256, resolved_source = resolve_lockfile_expected_sha256(
+                path, expected, supersessions
+            )
+            add(
+                path, resolved_sha256, resolved_source or f"{final_manifest_path}:checksums[{path}]"
+            )
+        else:
+            add(path, expected, f"{final_manifest_path}:checksums[{path}]")
     for name, expected in final_manifest["historical_manifests"].items():
         path = f"evaluation/results/week12/{name}"
         add(path, expected, f"{final_manifest_path}:historical_manifests[{name}]")

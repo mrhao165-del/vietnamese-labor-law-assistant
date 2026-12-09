@@ -21,6 +21,8 @@ from vietnamese_labor_law_assistant.calculator.models import (
     ContractDurationResult,
     NoticePeriodInput,
     NoticePeriodResult,
+    ProbationTermsInput,
+    ProbationTermsResult,
 )
 from vietnamese_labor_law_assistant.calculator.service import CalculatorService
 
@@ -35,6 +37,8 @@ class CalculatorServicePort(Protocol):
     def calculate_contract_duration(
         self, payload: ContractDurationInput
     ) -> ContractDurationResult: ...
+
+    def calculate_probation_terms(self, payload: ProbationTermsInput) -> ProbationTermsResult: ...
 
 
 class LegalCalculatorToolAdapter:
@@ -95,6 +99,47 @@ class LegalCalculatorToolAdapter:
                 "end_date": payload.end_date.isoformat() if payload.end_date else None,
             },
             lambda: self._service_provider().calculate_contract_duration(payload),
+        )
+
+    def calculate_probation_terms(
+        self,
+        job_level: object,
+        proposed_duration_value: object = None,
+        proposed_duration_unit: object = None,
+        probation_wage_vnd: object = None,
+        official_wage_vnd: object = None,
+        probation_wage_percent: object = None,
+    ) -> ToolResponse[ProbationTermsResult]:
+        tool_name = "calculate_probation_terms"
+        request_id = self._request_id()
+        try:
+            payload = ProbationTermsInput.model_validate(
+                {
+                    "job_level": job_level,
+                    "proposed_duration_value": proposed_duration_value,
+                    "proposed_duration_unit": proposed_duration_unit,
+                    "probation_wage_vnd": probation_wage_vnd,
+                    "official_wage_vnd": official_wage_vnd,
+                    "probation_wage_percent": probation_wage_percent,
+                }
+            )
+        except ValidationError as error:
+            return self._validation_error(tool_name, request_id, error)
+        return self._execute(
+            tool_name,
+            request_id,
+            {
+                "job_level": payload.job_level.value,
+                "proposed_duration_value": payload.proposed_duration_value,
+                "proposed_duration_unit": (
+                    payload.proposed_duration_unit.value if payload.proposed_duration_unit else None
+                ),
+                "has_wage_vnd_pair": (
+                    payload.probation_wage_vnd is not None and payload.official_wage_vnd is not None
+                ),
+                "probation_wage_percent": payload.probation_wage_percent,
+            },
+            lambda: self._service_provider().calculate_probation_terms(payload),
         )
 
     def _execute(
@@ -178,6 +223,22 @@ class LegalCalculatorToolAdapter:
                 "INVALID_DATE_FORMAT",
                 "Ngày phải là ISO calendar date hợp lệ YYYY-MM-DD.",
             )
+        elif "job_level" in fields:
+            code, message = "INVALID_JOB_LEVEL", "Nhóm công việc thử việc không hợp lệ."
+        elif "proposed_duration_unit" in fields:
+            code, message = (
+                "INVALID_PROBATION_DURATION_UNIT",
+                "Đơn vị thời gian thử việc chỉ chấp nhận calendar_days hoặc working_days.",
+            )
+        elif "proposed_duration_value" in fields:
+            code, message = (
+                "INVALID_PROBATION_DURATION",
+                "Số ngày thử việc phải là số nguyên dương.",
+            )
+        elif fields.intersection(
+            {"probation_wage_vnd", "official_wage_vnd", "probation_wage_percent"}
+        ):
+            code, message = "INVALID_WAGE_INPUT", "Thông số tiền lương thử việc không hợp lệ."
         else:
             code, message = "INVALID_INPUT_COMBINATION", "Dữ liệu đầu vào không hợp lệ."
         self._log(tool_name, request_id, {}, "error", None, None, code)
@@ -219,10 +280,10 @@ class LegalCalculatorToolAdapter:
             arguments=arguments,
             status=status,
             rule_id=data.rule_id
-            if isinstance(data, (NoticePeriodResult, ContractDurationResult))
+            if isinstance(data, (NoticePeriodResult, ContractDurationResult, ProbationTermsResult))
             else None,
             support_status=data.support_status.value
-            if isinstance(data, NoticePeriodResult)
+            if isinstance(data, (NoticePeriodResult, ProbationTermsResult))
             else None,
             latency_ms=round((time.perf_counter() - started) * 1000, 3) if started else None,
             error_code=error_code,

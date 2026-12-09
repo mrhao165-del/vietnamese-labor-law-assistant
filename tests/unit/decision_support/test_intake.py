@@ -18,6 +18,7 @@ from vietnamese_labor_law_assistant.decision_support.enums import (
 from vietnamese_labor_law_assistant.decision_support.intake import (
     CASE_INTAKE_SYSTEM_PROMPT,
     CaseIntakeError,
+    GeneratedCaseIntakeResult,
     OpenAIStructuredCaseIntakeExtractor,
     validate_case_intake_result,
 )
@@ -124,7 +125,7 @@ async def test_one_structured_call_returns_facts_and_multiple_candidate_issues()
     result = await OpenAIStructuredCaseIntakeExtractor(settings(), client).extract(source)
 
     assert len(client.requests) == 1
-    assert client.requests[0]["response_format"] is CaseIntakeResult
+    assert client.requests[0]["response_format"] is GeneratedCaseIntakeResult
     assert len(result.facts) == 1
     assert [issue.issue_code for issue in result.candidate_issues] == [
         IssueCode.CONTRACT_TERM,
@@ -253,7 +254,7 @@ async def test_prompt_injection_remains_untrusted_data_and_cannot_change_contrac
     assert messages[0]["content"] == CASE_INTAKE_SYSTEM_PROMPT
     assert "untrusted data" in CASE_INTAKE_SYSTEM_PROMPT
     assert injected in messages[1]["content"]
-    assert client.requests[0]["response_format"] is CaseIntakeResult
+    assert client.requests[0]["response_format"] is GeneratedCaseIntakeResult
 
 
 @pytest.mark.asyncio
@@ -265,7 +266,9 @@ async def test_invalid_output_retries_only_the_same_structured_intake_stage() ->
 
     assert result.facts
     assert len(client.requests) == 2
-    assert all(request["response_format"] is CaseIntakeResult for request in client.requests)
+    assert all(
+        request["response_format"] is GeneratedCaseIntakeResult for request in client.requests
+    )
     first_messages = client.requests[0]["messages"]
     retry_messages = client.requests[1]["messages"]
     assert isinstance(first_messages, list) and len(first_messages) == 2
@@ -499,3 +502,150 @@ def test_provider_configuration_is_settings_driven() -> None:
     assert extractor.settings.llm_model == "test-model"
     assert extractor.settings.openai_base_url == "https://provider.test/v1"
     assert "test-model" not in inspect.getsource(intake)
+
+
+def test_provider_intake_schema_omits_heavy_json_constraints() -> None:
+    from openai.lib._pydantic import to_strict_json_schema
+
+    forbidden_keys = {
+        "pattern",
+        "minLength",
+        "maxLength",
+        "maxItems",
+        "minimum",
+        "exclusiveMinimum",
+    }
+
+    def _walk_keys(node: object) -> set[str]:
+        found: set[str] = set()
+        if isinstance(node, dict):
+            for key, value in node.items():
+                found.add(str(key))
+                found.update(_walk_keys(value))
+        elif isinstance(node, list):
+            for item in node:
+                found.update(_walk_keys(item))
+        return found
+
+    model_schema = GeneratedCaseIntakeResult.model_json_schema()
+    strict_schema = to_strict_json_schema(GeneratedCaseIntakeResult)
+    assert not (_walk_keys(model_schema) & forbidden_keys)
+    assert strict_schema["additionalProperties"] is False
+    assert not (_walk_keys(strict_schema) & forbidden_keys)
+
+
+def _provider_fact_payload(
+    *,
+    raw_value: str = "2 thang",
+    fact_id: str = "CF-unpaid-wages-1",
+    fact_key: str = "UNPAID_WAGES_DURATION",
+    fact_type: str = "DURATION",
+    quote: str | None = None,
+    occurrence_index: int = 1,
+    normalized_value: object | None = None,
+) -> dict[str, object]:
+    resolved_quote = raw_value if quote is None else quote
+    return {
+        "fact_id": fact_id,
+        "fact_key": fact_key,
+        "fact_type": fact_type,
+        "raw_value": raw_value,
+        "normalized_value": raw_value if normalized_value is None else normalized_value,
+        "assertion_mode": "EXPLICIT",
+        "verification_status": "UNVERIFIED",
+        "source_type": "USER_MESSAGE",
+        "source_ref": "user_message:case-1",
+        "source_span": {"text": resolved_quote, "occurrence_index": occurrence_index},
+    }
+
+
+@pytest.mark.asyncio
+async def test_provider_schema_invalid_regex_and_length_still_fail_closed() -> None:
+    source = case_input()
+    bad_id_payload = GeneratedCaseIntakeResult.model_validate(
+        {
+            "facts": [_provider_fact_payload(fact_id="bad-id")],
+            "candidate_issues": [],
+        }
+    )
+    with pytest.raises(CaseIntakeError, match="CASE_INTAKE_SCHEMA_INVALID"):
+        await OpenAIStructuredCaseIntakeExtractor(
+            settings(), ParseClient([bad_id_payload])
+        ).extract(source)
+
+    lowercase_key_payload = GeneratedCaseIntakeResult.model_validate(
+        {
+            "facts": [_provider_fact_payload(fact_key="contract_type")],
+            "candidate_issues": [],
+        }
+    )
+    with pytest.raises(CaseIntakeError, match="CASE_INTAKE_SCHEMA_INVALID"):
+        await OpenAIStructuredCaseIntakeExtractor(
+            settings(), ParseClient([lowercase_key_payload])
+        ).extract(source)
+
+
+@pytest.mark.asyncio
+async def test_provider_quote_span_resolves_exact_vietnamese_offsets_and_fails_closed() -> None:
+    single_source = case_input("Tôi ký hợp đồng không xác định thời hạn và muốn nghỉ việc.")
+    quote = "không xác định thời hạn"
+    valid_unique = GeneratedCaseIntakeResult.model_validate(
+        {
+            "facts": [
+                _provider_fact_payload(
+                    raw_value=quote,
+                    fact_id="CF-1",
+                    fact_key="CONTRACT_TYPE",
+                    fact_type="TEXT",
+                )
+            ],
+            "candidate_issues": [{"issue_code": "CONTRACT_TERM"}],
+        }
+    )
+    unique_res = await OpenAIStructuredCaseIntakeExtractor(
+        settings(), ParseClient([valid_unique])
+    ).extract(single_source)
+    expected_start = single_source.source_text.index(quote)
+    assert unique_res.facts[0].source_span.start_offset == expected_start
+    assert unique_res.facts[0].source_span.end_offset == expected_start + len(quote)
+    assert unique_res.facts[0].source_span.text == quote
+
+    repeated_source = case_input("Công ty nợ lương 2 tháng. Nhắc lại: 2 tháng.")
+    repeated_quote = "2 tháng"
+    valid_repeated = GeneratedCaseIntakeResult.model_validate(
+        {
+            "facts": [
+                _provider_fact_payload(
+                    raw_value=repeated_quote,
+                    fact_id="CF-2",
+                    occurrence_index=2,
+                    normalized_value=2,
+                )
+            ],
+            "candidate_issues": [],
+        }
+    )
+    repeated_res = await OpenAIStructuredCaseIntakeExtractor(
+        settings(), ParseClient([valid_repeated])
+    ).extract(repeated_source)
+    assert repeated_res.facts[0].source_span.start_offset == repeated_source.source_text.rindex(
+        repeated_quote
+    )
+
+    for bad_quote, occ in (("", 1), ("9 tháng", 1), (repeated_quote, 0), (repeated_quote, 3)):
+        bad_payload = GeneratedCaseIntakeResult.model_validate(
+            {
+                "facts": [
+                    _provider_fact_payload(
+                        raw_value=bad_quote or repeated_quote,
+                        quote=bad_quote,
+                        occurrence_index=occ,
+                    )
+                ],
+                "candidate_issues": [],
+            }
+        )
+        with pytest.raises(CaseIntakeError, match="CASE_INTAKE_SOURCE_INVALID"):
+            await OpenAIStructuredCaseIntakeExtractor(
+                settings(), ParseClient([bad_payload])
+            ).extract(repeated_source)

@@ -437,6 +437,55 @@ def test_explicit_article_plan_recovers_out_of_scope_and_replaces_search() -> No
         ToolName.GET_ARTICLE,
     ]
 
+    substituted = RouterOutput(
+        intent=AgentIntent.RETRIEVAL_AND_CALCULATOR,
+        confidence=1,
+        rationale_code="LEGAL_BASIS",
+        requested_operation="NOTICE_WITH_BASIS",
+        tool_plan=[
+            PlannedToolCall(
+                call_id="calculate",
+                tool_name=ToolName.CALCULATE_NOTICE_PERIOD,
+                arguments={"contract_type": "INDEFINITE"},
+                sequence=1,
+            ),
+            PlannedToolCall(
+                call_id="get_art_001",
+                tool_name=ToolName.GET_ARTICLE,
+                arguments={"article_number": 35},
+                sequence=2,
+            ),
+        ],
+    )
+    realigned = AgentService._align_explicit_article_plan(substituted, [999])
+    assert realigned.intent is AgentIntent.RETRIEVAL_AND_CALCULATOR
+    assert [(call.tool_name, call.arguments, call.sequence) for call in realigned.tool_plan] == [
+        (ToolName.CALCULATE_NOTICE_PERIOD, {"contract_type": "INDEFINITE"}, 1),
+        (ToolName.GET_ARTICLE, {"article_number": 999}, 2),
+    ]
+
+    matched = RouterOutput(
+        intent=AgentIntent.RETRIEVAL_AND_CALCULATOR,
+        confidence=1,
+        rationale_code="LEGAL_BASIS",
+        requested_operation="NOTICE_WITH_BASIS",
+        tool_plan=[
+            PlannedToolCall(
+                call_id="calculate",
+                tool_name=ToolName.CALCULATE_NOTICE_PERIOD,
+                arguments={"contract_type": "INDEFINITE"},
+                sequence=1,
+            ),
+            PlannedToolCall(
+                call_id="get_art_001",
+                tool_name=ToolName.GET_ARTICLE,
+                arguments={"article_number": 35},
+                sequence=2,
+            ),
+        ],
+    )
+    assert AgentService._align_explicit_article_plan(matched, [35]) is matched
+
 
 @pytest.mark.asyncio
 async def test_duplicate_article_executes_only_one_call() -> None:
@@ -1334,3 +1383,130 @@ async def test_claim_guardrail_timeout_fails_closed(monkeypatch: pytest.MonkeyPa
         "status": "INSUFFICIENT_CONTEXT",
         "reason": "GUARDRAIL_TIMEOUT",
     }
+
+
+def test_guardrail_evidence_reuses_guardrail_service_registry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pathlib
+
+    from vietnamese_labor_law_assistant.guardrails.source_registry import CanonicalSourceRegistry
+
+    registry_path = pathlib.Path("data/processed/labor_law_clauses.jsonl")
+    real_registry = CanonicalSourceRegistry(registry_path)
+
+    class _GuardrailStub:
+        registry = real_registry
+
+    workflow = service(retrieval_output())
+    monkeypatch.setattr(workflow, "guardrail_service", _GuardrailStub())
+
+    class _UnexpectedRegistry:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            del args, kwargs
+            raise AssertionError("Expected reuse of self.guardrail_service.registry")
+
+    monkeypatch.setattr(
+        "vietnamese_labor_law_assistant.agent.service.CanonicalSourceRegistry",
+        _UnexpectedRegistry,
+    )
+    retained = workflow._guardrail_evidence(
+        {
+            "retrieval_result": {"responses": []},
+            "calculator_result": {
+                "responses": [
+                    {
+                        "data": {
+                            "legal_basis": [
+                                {"source_chunk_id": "ll_6af59ba448952c1c927978713d34d984"}
+                            ]
+                        }
+                    }
+                ]
+            },
+        }
+    )
+    assert len(retained) == 1
+    assert retained[0].chunk_id == "ll_6af59ba448952c1c927978713d34d984"
+
+    monkeypatch.setattr(workflow, "guardrail_service", None)
+    with pytest.raises(AssertionError, match="Expected reuse"):
+        workflow._guardrail_evidence(
+            {
+                "retrieval_result": {"responses": []},
+                "calculator_result": {"responses": []},
+            }
+        )
+
+
+@pytest.mark.asyncio
+async def test_retrieval_ambiguous_document_routes_to_clarification_required() -> None:
+    ambiguous_with_summary = {
+        "ok": False,
+        "data": None,
+        "error": {
+            "code": "AMBIGUOUS_DOCUMENT",
+            "message": "Multiple documents match article 35.",
+            "retryable": False,
+            "details": {
+                "candidate_documents_summary": (
+                    "vn_bll_2019 (45/2019/QH14); vn_bll_partial (99/2026/QH15)"
+                )
+            },
+        },
+        "meta": {"tool": "get_article", "schema_version": "1.0", "request_id": "req-amb-1"},
+    }
+    output = RouterOutput(
+        intent=AgentIntent.RETRIEVAL_ONLY,
+        confidence=1,
+        rationale_code="ARTICLE_LOOKUP",
+        requested_operation="get_article",
+        tool_plan=[
+            PlannedToolCall(
+                call_id="art-35",
+                tool_name=ToolName.GET_ARTICLE,
+                arguments={"article_number": 35},
+                sequence=1,
+            )
+        ],
+    )
+
+    class _UnusedGenerator(FakeGenerator):
+        async def generate(
+            self,
+            question: str,
+            retrieval_result: dict[str, Any] | None,
+            calculator_result: dict[str, Any] | None,
+        ) -> AgentAnswerDraft:
+            del question, retrieval_result, calculator_result
+            raise AssertionError("generator should not be called on AMBIGUOUS_DOCUMENT")
+
+    res = await service(
+        output,
+        retrieval=FakeGateway({ToolName.GET_ARTICLE.value: ambiguous_with_summary}),
+        generator=_UnusedGenerator(),
+    ).run("Điều 35 quy định gì?")
+    assert res.status is WorkflowStatus.CLARIFICATION_REQUIRED
+    assert res.clarification_question is not None
+    assert "vn_bll_2019 (45/2019/QH14)" in res.clarification_question
+    assert "vn_bll_partial (99/2026/QH15)" in res.clarification_question
+    assert res.answer == res.clarification_question
+
+    ambiguous_without_summary = {
+        "ok": False,
+        "data": None,
+        "error": {
+            "code": "AMBIGUOUS_DOCUMENT",
+            "message": "Multiple documents match article 35.",
+            "retryable": False,
+        },
+        "meta": {"tool": "get_article", "schema_version": "1.0", "request_id": "req-amb-2"},
+    }
+    res_fallback = await service(
+        output,
+        retrieval=FakeGateway({ToolName.GET_ARTICLE.value: ambiguous_without_summary}),
+        generator=_UnusedGenerator(),
+    ).run("Điều 35 quy định gì?")
+    assert res_fallback.status is WorkflowStatus.CLARIFICATION_REQUIRED
+    assert res_fallback.clarification_question is not None
+    assert "văn bản pháp luật" in res_fallback.clarification_question

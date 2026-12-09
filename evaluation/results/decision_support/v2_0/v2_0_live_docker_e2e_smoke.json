@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.0",
+  "release": "v2_0",
+  "executed_at_utc": "2026-12-09T02:57:32.587527+00:00",
+  "base_url": "http://127.0.0.1:8080",
+  "browser_manual_verification": {
+    "status": "PENDING_USER_CONFIRMATION",
+    "note": "Automated live Docker HTTP E2E completed; awaiting user manual browser walkthrough at http://127.0.0.1:8080/"
+  },
+  "summary": {
+    "total_flows": 5,
+    "passed": 5,
+    "failed": 0,
+    "all_passed": true
+  },
+  "flows": [
+    {
+      "flow_id": "health_ready_spa",
+      "passed": true,
+      "latency_ms": 23.348,
+      "checks": {
+        "health_200": true,
+        "ready_200": true,
+        "ready_all_checks_true": true,
+        "spa_200_html": true
+      },
+      "details": {
+        "health_status": 200,
+        "ready_status": 200,
+        "ready_checks": {
+          "settings_valid": true,
+          "corpus_loaded": true,
+          "dense_configured": true,
+          "qdrant_ready": true,
+          "sparse_index_ready": true,
+          "reranker_configured": true,
+          "reranker_config_matches_locked_config": true,
+          "llm_configured": true,
+          "guardrail_semantic": true,
+          "runtime_database": true
+        },
+        "spa_status": 200
+      },
+      "error": null
+    },
+    {
+      "flow_id": "flow1_direct_qa_and_calculator",
+      "passed": true,
+      "latency_ms": 80081.746,
+      "checks": {
+        "qa_http_200": true,
+        "qa_request_mode_direct": true,
+        "qa_no_case_summary_leak": true,
+        "qa_has_art35_citation": true,
+        "qa_safe_envelope": true,
+        "calc_http_200": true,
+        "calc_request_mode_direct": true,
+        "calc_no_case_summary_leak": true,
+        "calc_tool_invoked": true,
+        "calc_supported": true,
+        "calc_safe_envelope": true
+      },
+      "details": {
+        "qa_final_status": "WORKFLOW_VALID",
+        "qa_citation_count": 2,
+        "calc_final_status": "WORKFLOW_VALID",
+        "calc_tools": [
+          "calculate_notice_period"
+        ],
+        "calc_verification": "SUPPORTED"
+      },
+      "error": null
+    },
+    {
+      "flow_id": "flow2_multiturn_case_analysis_and_6_sections",
+      "passed": true,
+      "latency_ms": 23343.054,
+      "checks": {
+        "case_created_201": true,
+        "turn1_http_200": true,
+        "turn1_case_mode": true,
+        "turn1_clarification_status": true,
+        "turn2_http_200": true,
+        "turn2_case_mode": true,
+        "turn2_known_facts_unverified": true,
+        "turn2_has_legal_applications": true,
+        "turn2_has_decision_options": true,
+        "turn2_guardrail_zero_leaks": true,
+        "turn2_has_disclaimer_vi": true,
+        "turn2_safe_envelope": true
+      },
+      "details": {
+        "turn1_final_status": "CLARIFICATION_REQUIRED",
+        "turn1_questions_count": 3,
+        "turn2_final_status": "WORKFLOW_VALID",
+        "turn2_known_facts_count": 2,
+        "turn2_applications_count": 2,
+        "turn2_options_count": 2,
+        "turn2_guardrail_status": "SUPPORTED"
+      },
+      "error": null
+    },
+    {
+      "flow_id": "flow3_legal_timeline_and_temporal_conflict",
+      "passed": true,
+      "latency_ms": 2761.461,
+      "checks": {
+        "turn3_http_200": true,
+        "timeline_http_200": true,
+        "case_detail_200": true,
+        "timeline_has_events": true,
+        "timeline_valid_precision": true,
+        "temporal_conflict_surfaced": true
+      },
+      "details": {
+        "timeline_event_count": 3,
+        "timeline_conflict_count": 1,
+        "conflict_kinds": [
+          "TERMINATION_BEFORE_SIGNED"
+        ],
+        "open_fact_conflicts": 0
+      },
+      "error": null
+    },
+    {
+      "flow_id": "flow4_document_upload_analysis_comparison_and_delete",
+      "passed": true,
+      "latency_ms": 208.498,
+      "checks": {
+        "docx_upload_201_ok": true,
+        "analysis_200_allowed": true,
+        "analysis_has_comparisons_separated": true,
+        "pdf_upload_201_ok": true,
+        "delete_docs_204_and_empty": true,
+        "smoke_cleanup_verified": true
+      },
+      "details": {
+        "docx_quality": "OK",
+        "pdf_quality": "OK",
+        "extracted_clauses": 7,
+        "comparison_count": 4,
+        "conflation_count": 0,
+        "remaining_docs_after_delete": 0,
+        "smoke_cleanup_verified": true
+      },
+      "error": null
+    }
+  ]
+}

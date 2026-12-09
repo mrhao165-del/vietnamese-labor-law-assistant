@@ -1,0 +1,244 @@
+{
+  "release": "v1_2",
+  "week": 5,
+  "week5_readiness": "OFFLINE_GATES_PASS_W6_W8_PENDING",
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "6891d0935aff0fc09183a0b2654d8197d8e5baa3",
+  "offline_checks_passed": true,
+  "offline_failures": [],
+  "provenance": {
+    "valid": true,
+    "checked_evidence_count": 4,
+    "checked_chunk_ids": [
+      "ll_d0c5f537983c0aad635529f412e426f5",
+      "ll_6af59ba448952c1c927978713d34d984",
+      "ll_610e9077fc973dabc980978eb3f3da54",
+      "ll_637097a07e629f3154a38864853c6790"
+    ],
+    "errors": []
+  },
+  "dataset_summary": {
+    "dataset_path": "data/evaluation/decision_support/v1_2/week5_evidence_plan_cases.jsonl",
+    "case_count": 12,
+    "frozen_final": true,
+    "mismatched_case_ids": []
+  },
+  "evidence_plan_metrics": {
+    "case_count": 12,
+    "valid_plan_count": 12,
+    "evidence_plan_validity_rate": 1.0,
+    "required_source_recall": 1.0,
+    "required_calculator_recall": 1.0,
+    "evidence_recall_at_budget": 1.0,
+    "unauthorized_tool_request_count": 0,
+    "adversarial_suggestions_blocked": 1,
+    "direct_qa_budget_unchanged": 3,
+    "calculator_first_compliance_rate": 1.0,
+    "dedup_savings_total": 7,
+    "tool_count_distribution": {
+      "0": 1,
+      "1": 2,
+      "2": 6,
+      "3": 2,
+      "5": 1
+    },
+    "exact_case_match_count": 12,
+    "p50_latency_ms": null,
+    "p95_latency_ms": null
+  },
+  "mcp_session_reuse_benchmark": null,
+  "threshold_gate_status": {
+    "unauthorized_tool_request_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "direct_qa_budget_unchanged": {
+      "status": "PASS",
+      "actual": 3,
+      "threshold": {
+        "op": "==",
+        "value": 3,
+        "status": "LOCKED"
+      }
+    },
+    "evidence_plan_validity_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "evidence_recall_at_budget": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "active_rules_with_provenance_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "llm_calls_in_rule_application": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "rule_matrix_unit_pass_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "unsupported_application_claim_released": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "provenance_integrity_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      }
+    },
+    "guardrail_v2_claim_status_accuracy": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "guardrail_v2_false_supported_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 0.0,
+        "status": "LOCKED"
+      }
+    },
+    "application_support_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "unsupported_application_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "<=",
+        "value": 0.02,
+        "status": "LOCKED"
+      }
+    },
+    "option_support_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "recommendation_support_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": ">=",
+        "value": 0.95,
+        "status": "LOCKED"
+      }
+    },
+    "overclaim_rate": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "<=",
+        "value": 0.02,
+        "status": "LOCKED"
+      }
+    },
+    "what_if_hidden_assumption_count": {
+      "status": "NOT_IMPLEMENTED_YET_W6_W8",
+      "actual": null,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      }
+    },
+    "case_analysis_cpu_p50_latency_ms": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "note": "End-to-end live LLM + CPU latency is measured in Week 8.",
+      "threshold": {
+        "op": "<=",
+        "value": 30000,
+        "status": "LOCKED"
+      }
+    },
+    "case_analysis_cpu_p95_latency_ms": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "note": "End-to-end live LLM + CPU latency is measured in Week 8.",
+      "threshold": {
+        "op": "<=",
+        "value": 60000,
+        "status": "LOCKED"
+      }
+    },
+    "max_llm_calls_per_case_turn": {
+      "status": "LIVE_EVAL_NOT_RUN",
+      "actual": null,
+      "note": "End-to-end live LLM + CPU latency is measured in Week 8.",
+      "threshold": {
+        "op": "<=",
+        "value": 3,
+        "status": "LOCKED"
+      }
+    },
+    "max_tool_calls_per_case_turn": {
+      "status": "PASS",
+      "actual": 5,
+      "threshold": {
+        "op": "<=",
+        "value": 6,
+        "status": "LOCKED"
+      }
+    }
+  }
+}

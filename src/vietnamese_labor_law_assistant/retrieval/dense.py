@@ -11,6 +11,7 @@ from vietnamese_labor_law_assistant.common.settings import Settings
 
 from .embeddings import EmbeddingProvider
 from .models import DenseSearchRequest, DenseSearchResult, LegalSearchFilters, RetrievedChunk
+from .temporal import LegalQueryContext
 
 
 class DenseRetriever:
@@ -31,6 +32,7 @@ class DenseRetriever:
         document_id: str | None = None,
         filters: LegalSearchFilters | None = None,
         vector: list[float] | None = None,
+        query_context: LegalQueryContext | None = None,
     ) -> DenseSearchResult:
         """Embed a query, search Qdrant, and map only valid legal payloads."""
         request = DenseSearchRequest(
@@ -53,7 +55,7 @@ class DenseRetriever:
             clause_number=request.clause_number,
             document_id=request.document_id,
         )
-        if filters is None:
+        if filters is None and query_context is None:
             # Preserve the Week 2 adapter call contract for existing clients and fakes.
             points = self.store.query_dense(
                 vector,
@@ -62,13 +64,22 @@ class DenseRetriever:
                 request.clause_number,
                 request.document_id,
             )
-        else:
+        elif query_context is None:
             points = self.store.query_dense(vector, request.top_k, filters=effective_filters)
+        else:
+            points = self.store.query_dense(
+                vector,
+                request.top_k,
+                filters=filters,
+                query_context=query_context,
+            )
         qdrant_ms = (time.perf_counter() - qdrant_started) * 1000
         self.logger.info("qdrant_search_completed", qdrant_latency_ms=qdrant_ms, count=len(points))
         results = []
         for rank, point in enumerate(points, start=1):
             payload = dict(point.payload)
+            if "status" in payload and "version_status" not in payload:
+                payload["version_status"] = payload["status"]
             payload.update(
                 {
                     "rank": rank,

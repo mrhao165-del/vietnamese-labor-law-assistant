@@ -8,9 +8,11 @@ from vietnamese_labor_law_assistant.mcp_servers.legal_retrieval.tools import (
     LegalRetrievalToolAdapter,
 )
 from vietnamese_labor_law_assistant.retrieval.errors import (
+    AmbiguousDocumentError,
     ArticleNotFoundError,
     ClauseNotFoundError,
     DenseBackendUnavailableError,
+    TemporalResolutionError,
 )
 from vietnamese_labor_law_assistant.retrieval.metadata import DocumentMetadata
 from vietnamese_labor_law_assistant.retrieval.models import (
@@ -165,3 +167,66 @@ def test_adapter_maps_backend_errors_and_sanitizes_unexpected_exception() -> Non
     assert unexpected.error is not None and unexpected.error.code == "INTERNAL_TOOL_ERROR"
     body = unexpected.model_dump_json()
     assert "secret" not in body and "Traceback" not in body and "do-not-leak" not in body
+
+
+def test_adapter_maps_ambiguous_document_and_temporal_errors() -> None:
+    class _AmbiguousRetriever(FakeLegalRetriever):
+        def get_article(
+            self,
+            article_number: int,
+            *,
+            query_context: Any = None,
+            query_text: str | None = None,
+        ) -> ArticleResponse:
+            del article_number, query_context, query_text
+            raise AmbiguousDocumentError(
+                "ambiguous",
+                candidate_documents=(
+                    {
+                        "document_id": "vn_bll_2019",
+                        "document_number": "45/2019/QH14",
+                        "title": "Bộ luật Lao động 2019",
+                        "document_type": "CODE",
+                        "document_version_id": "vn_bll_2019@2021-01-01",
+                        "effective_from": "2021-01-01",
+                        "effective_to": None,
+                        "status": "EFFECTIVE",
+                    },
+                    {
+                        "document_id": "vn_nd145_2020",
+                        "document_number": "145/2020/NĐ-CP",
+                        "title": "Nghị định 145/2020/NĐ-CP",
+                        "document_type": "DECREE",
+                        "document_version_id": "vn_nd145_2020@2021-02-01",
+                        "effective_from": "2021-02-01",
+                        "effective_to": None,
+                        "status": "EFFECTIVE",
+                    },
+                ),
+            )
+
+        def get_clause(
+            self,
+            article_number: int,
+            clause_number: int,
+            *,
+            query_context: Any = None,
+            query_text: str | None = None,
+        ) -> RetrievedChunk:
+            del article_number, clause_number, query_context, query_text
+            raise TemporalResolutionError("no version", reason_code="NO_EFFECTIVE_DOCUMENT_VERSION")
+
+    adapter, _ = _adapter(_AmbiguousRetriever())
+    amb = adapter.get_article(35, as_of_date="2023-06-01", query_text="Điều 35")
+    assert amb.ok is False and amb.error is not None
+    assert amb.error.code == "AMBIGUOUS_DOCUMENT"
+    assert amb.error.details["candidate_count"] == 2
+    assert "45/2019/QH14" in str(amb.error.details["candidate_documents_summary"])
+
+    temp = adapter.get_clause(35, 1, as_of_date="2020-01-01")
+    assert temp.ok is False and temp.error is not None
+    assert temp.error.code == "TEMPORAL_RESOLUTION_UNAVAILABLE"
+
+    bad_date = adapter.search_labor_law("lao động", as_of_date="not-a-date")
+    assert bad_date.ok is False and bad_date.error is not None
+    assert bad_date.error.code == "INVALID_SEARCH_PARAMETER"

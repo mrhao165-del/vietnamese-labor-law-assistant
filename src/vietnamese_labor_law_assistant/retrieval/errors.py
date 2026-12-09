@@ -1,6 +1,8 @@
-"""Typed domain errors exposed by the Week 6 retrieval engine."""
+"""Typed domain errors exposed by the Week 6 retrieval engine and v2.0 temporal resolvers."""
 
 from __future__ import annotations
+
+from datetime import date
 
 
 class RetrievalError(RuntimeError):
@@ -38,6 +40,44 @@ class ArticleNotFoundError(RetrievalError):
 class ClauseNotFoundError(RetrievalError):
     code = "CLAUSE_NOT_FOUND"
     status_code = 404
+
+
+class AmbiguousDocumentError(RetrievalError):
+    """Raised when >= 2 effective documents match and mixing them is prohibited."""
+
+    code = "AMBIGUOUS_DOCUMENT"
+    status_code = 422
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        candidate_documents: tuple[dict[str, str | None], ...] = (),
+        article_number: int | None = None,
+        clause_number: int | None = None,
+        as_of_date: date | None = None,
+    ) -> None:
+        self.candidate_documents = candidate_documents
+        self.article_number = article_number
+        self.clause_number = clause_number
+        self.as_of_date = as_of_date
+        super().__init__(message)
+
+
+class TemporalResolutionError(RetrievalError):
+    """Raised fail-closed when temporal/current-law metadata is missing or out of window."""
+
+    code = "TEMPORAL_RESOLUTION_UNAVAILABLE"
+    status_code = 422
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason_code: str = "TEMPORAL_RESOLUTION_UNAVAILABLE",
+    ) -> None:
+        self.reason_code = reason_code
+        super().__init__(message)
 
 
 class DenseBackendUnavailableError(RetrievalError):
