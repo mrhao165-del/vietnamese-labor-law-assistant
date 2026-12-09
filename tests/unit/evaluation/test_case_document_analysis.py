@@ -24,7 +24,7 @@ def test_week11_dataset_loads_30_draft_cases_and_passes_all_6_gates() -> None:
     dataset = ROOT / "data/evaluation/decision_support/v1_3/week11_document_analysis_cases.jsonl"
     cases = load_document_eval_cases(dataset)
     assert len(cases) == 30
-    assert all(not case.frozen_final for case in cases)
+    assert all(case.frozen_final for case in cases)
     assert len({case.case_id for case in cases}) == 30
 
     report = evaluate_document_cases(cases)

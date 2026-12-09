@@ -21,7 +21,7 @@ def test_week9_draft_dataset_loads_and_evaluates_all_gates() -> None:
     dataset_path = ROOT / "data/evaluation/decision_support/v1_3/week9_case_memory_cases.jsonl"
     cases = load_case_memory_eval_cases(dataset_path)
     assert len(cases) == 16
-    assert all(not case.frozen_final for case in cases)
+    assert all(case.frozen_final for case in cases)
 
     report = evaluate_case_memory_cases(cases)
     assert report.failures == []

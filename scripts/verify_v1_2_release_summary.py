@@ -249,9 +249,21 @@ def build_v1_2_release_summary(
         if k not in _LIVE_ONLY_METRICS and entry["status"] == "PASS"
     )
 
+    v1_2_meta_path = root / "data/evaluation/decision_support/v1_2/metadata.json"
+    v1_2_meta: dict[str, Any] = (
+        json.loads(v1_2_meta_path.read_text(encoding="utf-8")) if v1_2_meta_path.is_file() else {}
+    )
+    dataset_frozen = (
+        v1_2["signoff"].get("dataset_sha256") is not None
+        and bool(v1_2_meta.get("frozen_final"))
+        and bool(v1_2_meta.get("human_validated"))
+    )
+
     live_status_tag = live_meta["live_eval_status"]
     if offline_failures:
         release_readiness = "OFFLINE_GATES_FAILED"
+    elif live_status_tag == "LIVE_PASS" and dataset_frozen:
+        release_readiness = "RELEASE_READY_FROZEN"
     elif live_status_tag == "LIVE_PASS":
         release_readiness = "OFFLINE_AND_LIVE_GATES_PASS_HUMAN_REVIEW_PENDING"
     elif live_status_tag == "LIVE_FAIL":
@@ -282,6 +294,7 @@ def build_v1_2_release_summary(
         "release_readiness": release_readiness,
         "thresholds_locked": bool(v1_2["signoff"]["locked"]),
         "threshold_lock_commit_sha": v1_2["signoff"]["lock_commit_sha"],
+        "frozen_final": dataset_frozen,
         "dataset_sha256_frozen": v1_2["signoff"]["dataset_sha256"],
         "offline_gates_passed_count": offline_passed_count,
         "offline_gates_total": offline_total,

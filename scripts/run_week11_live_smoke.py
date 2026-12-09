@@ -157,6 +157,12 @@ def main() -> int:
         action="store_true",
         help="Also run the operational multi-article regression group.",
     )
+    parser.add_argument(
+        "--delay-seconds",
+        type=float,
+        default=0.0,
+        help="Optional pause in seconds between HTTP requests to avoid provider RPM rate limits.",
+    )
     args = parser.parse_args()
 
     payload = json.loads(args.fixtures.read_text(encoding="utf-8"))
@@ -168,8 +174,12 @@ def main() -> int:
     if args.fixture_id:
         selected = set(args.fixture_id)
         fixtures = [fixture for fixture in fixtures if fixture["fixture_id"] in selected]
+    first_request = True
     for fixture in fixtures:
         for run_index in range(1, fixture["runs"] + 1):
+            if not first_request and args.delay_seconds > 0:
+                time.sleep(args.delay_seconds)
+            first_request = False
             started = time.perf_counter()
             status, body = _post_chat(
                 f"{args.base_url.rstrip('/')}/api/v1/chat", fixture["question"], args.timeout

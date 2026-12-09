@@ -41,7 +41,7 @@ W6_DATASET = (
 def test_week6_draft_dataset_passes_all_24_cases_and_locked_targets() -> None:
     cases = load_decision_rule_eval_cases(W6_DATASET)
     assert len(cases) == 24
-    assert all(case.frozen_final is False for case in cases)
+    assert all(case.frozen_final is True for case in cases)
 
     run = evaluate_decision_rules(cases)
     assert run.mismatched_case_ids == ()
@@ -185,4 +185,4 @@ def test_verify_v1_2_week6_script_fails_closed_when_thresholds_unlocked(tmp_path
     assert report["offline_checks_passed"] is False
     assert "v1_2_thresholds_not_locked" in report["offline_failures"]
     assert report["week6_readiness"] == "OFFLINE_GATES_FAILED"
-    assert report["dataset_summary"]["frozen_final"] is False
+    assert report["dataset_summary"]["frozen_final"] is True

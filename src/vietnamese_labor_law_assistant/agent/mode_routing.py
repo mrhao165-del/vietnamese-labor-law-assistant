@@ -71,8 +71,10 @@ _REFERENCE_ONLY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _CASE_ANALYSIS_MARKERS = (
+    "phân tích tình huống",
     "phân tích tranh chấp",
     "phân tích vụ việc",
+    "tình huống của tôi",
     "tranh chấp của tôi",
     "vụ việc của tôi",
     "trường hợp của tôi",

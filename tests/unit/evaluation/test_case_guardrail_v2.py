@@ -32,7 +32,7 @@ W7_DATASET = (
 def test_week7_draft_dataset_passes_all_36_cases_and_locked_targets() -> None:
     cases = load_guardrail_v2_eval_cases(W7_DATASET)
     assert len(cases) == 36
-    assert all(case.frozen_final is False for case in cases)
+    assert all(case.frozen_final is True for case in cases)
 
     run = evaluate_guardrail_v2(cases)
     assert run.mismatched_case_ids == ()
@@ -136,4 +136,4 @@ def test_verify_v1_2_week7_script_fails_closed_when_thresholds_unlocked(tmp_path
     assert report["offline_checks_passed"] is False
     assert "v1_2_thresholds_not_locked" in report["offline_failures"]
     assert report["week7_readiness"] == "OFFLINE_GATES_FAILED"
-    assert report["dataset_summary"]["frozen_final"] is False
+    assert report["dataset_summary"]["frozen_final"] is True

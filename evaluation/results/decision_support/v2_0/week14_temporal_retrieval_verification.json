@@ -2,10 +2,10 @@
   "release": "v2_0",
   "week": 14,
   "dataset_path": "data/evaluation/decision_support/v2_0/temporal/week14_temporal_cases.jsonl",
-  "frozen_final": false,
+  "frozen_final": true,
   "thresholds_locked": true,
   "threshold_lock_commit_sha": "968c96badf2c787d0fa72ff7a1fba5e32fe4ef36",
-  "dataset_sha256_frozen": null,
+  "dataset_sha256_frozen": "31580f4a007f28fcda85f7fa417f9d9afaac202827af9d630e491ec9545c1cc5",
   "offline_checks_passed": true,
   "week14_gates_passed_count": 5,
   "week14_gates_total": 5,
@@ -176,7 +176,7 @@
       "category": "TEMPORAL_PROVISION_SELECTION",
       "probe_kind": "DRAFT_VERSION_EXCLUDED",
       "passed": true,
-      "detail": "draft_hits=0"
+      "detail": "draft_hits=0, resolver_error=DRAFT_VERSION_REJECTED"
     },
     {
       "case_id": "v2tr-017",
@@ -344,7 +344,7 @@
       "category": "RULE_SOURCE_VERSION_SYNC",
       "probe_kind": "AGENT_AND_CASE_GRAPH_AMBIGUOUS_CLARIFY",
       "passed": true,
-      "detail": "mcp_error=AMBIGUOUS_DOCUMENT"
+      "detail": "mcp_error=AMBIGUOUS_DOCUMENT, agent=CLARIFICATION_REQUIRED, case_graph=CLARIFICATION_REQUIRED/AMBIGUOUS_DOCUMENT"
     }
   ],
   "failures": []

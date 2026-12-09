@@ -41,7 +41,7 @@
   "dataset_summary": {
     "dataset_path": "data/evaluation/decision_support/v1_2/week6_decision_rules_cases.jsonl",
     "case_count": 24,
-    "frozen_final": false,
+    "frozen_final": true,
     "mismatched_case_ids": []
   },
   "decision_rule_metrics": {

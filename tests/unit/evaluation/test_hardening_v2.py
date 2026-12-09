@@ -15,7 +15,7 @@ def test_week15_hardening_30_cases_pass_all_3_locked_gates() -> None:
     root = Path(__file__).resolve().parents[3]
     cases = load_week15_cases(root / DEFAULT_WEEK15_DATASET_PATH)
     assert len(cases) == 30
-    assert all(not c.frozen_final for c in cases)
+    assert all(c.frozen_final for c in cases)
 
     report, exit_code = evaluate_week15_cases(
         cases,

@@ -15,7 +15,7 @@ def test_week12_draft_benchmark_passes_all_cases_offline() -> None:
     )
     cases = load_contract_calculator_eval_cases(dataset_path)
     assert len(cases) == 32
-    assert all(not case.frozen_final for case in cases)
+    assert all(case.frozen_final for case in cases)
 
     report = evaluate_contract_calculator_cases(cases)
     assert report.failures == ()

@@ -10,157 +10,560 @@
     "DRAFT_PENDING_OWNER_SIGNOFF": "Proposed target awaiting explicit owner review and lock BEFORE running the release holdout set."
   },
   "always_on_v1_0_regression": {
-    "python_coverage_min_percent": { "op": ">=", "value": 82.0, "status": "LOCKED", "source": "pyproject.toml" },
-    "direct_article_lookup_coverage": { "op": "==", "value": 1.0, "expected_count": 220, "status": "LOCKED", "source": "tests/integration/test_article_retrieval_coverage.py" },
-    "v3_dev_recall_at_5": { "op": "==", "value": 1.0, "status": "LOCKED", "source": "evaluation/results/week12/benchmark_summary.json" },
-    "v3_dev_hit_rate_at_1": { "op": "==", "value": 0.9565, "tolerance": 0.0001, "status": "LOCKED", "source": "evaluation/results/week12/benchmark_summary.json" },
-    "v3_dev_mrr": { "op": "==", "value": 0.9783, "tolerance": 0.0001, "status": "LOCKED", "source": "evaluation/results/week12/benchmark_summary.json" },
-    "guardrail_semantic_lower_threshold": { "op": "==", "value": 0.35, "status": "LOCKED", "source": "common/settings.py" },
-    "guardrail_semantic_high_threshold": { "op": "==", "value": 0.75, "status": "LOCKED", "source": "common/settings.py" },
-    "week10_citation_existence_accuracy": { "op": "==", "value": 1.0, "status": "LOCKED", "source": "evaluation/week10_guardrails.py" },
-    "week10_retrieved_membership_accuracy": { "op": "==", "value": 1.0, "status": "LOCKED", "source": "evaluation/week10_guardrails.py" },
-    "week10_out_of_scope_refusal_accuracy": { "op": "==", "value": 1.0, "status": "LOCKED", "source": "evaluation/week10_guardrails.py" },
-    "week10_false_supported_rate": { "op": "==", "value": 0.0, "status": "LOCKED", "source": "evaluation/week10_guardrails.py" },
-    "week10_unsupported_detection_recall": { "op": "==", "value": 1.0, "status": "LOCKED", "source": "evaluation/week10_guardrails.py" },
-    "week10_claim_status_accuracy": { "op": ">=", "value": 0.95, "status": "LOCKED", "source": "evaluation/week10_guardrails.py" },
-    "week10_required_reason_misses": { "op": "==", "value": 0, "status": "LOCKED", "source": "evaluation/week10_guardrails.py" },
-    "direct_qa_max_tool_calls": { "op": "==", "value": 3, "status": "LOCKED", "source": "common/settings.py" },
-    "direct_qa_max_articles_per_request": { "op": "==", "value": 3, "status": "LOCKED", "source": "common/settings.py" }
+    "python_coverage_min_percent": {
+      "op": ">=",
+      "value": 82.0,
+      "status": "LOCKED",
+      "source": "pyproject.toml"
+    },
+    "direct_article_lookup_coverage": {
+      "op": "==",
+      "value": 1.0,
+      "expected_count": 220,
+      "status": "LOCKED",
+      "source": "tests/integration/test_article_retrieval_coverage.py"
+    },
+    "v3_dev_recall_at_5": {
+      "op": "==",
+      "value": 1.0,
+      "status": "LOCKED",
+      "source": "evaluation/results/week12/benchmark_summary.json"
+    },
+    "v3_dev_hit_rate_at_1": {
+      "op": "==",
+      "value": 0.9565,
+      "tolerance": 0.0001,
+      "status": "LOCKED",
+      "source": "evaluation/results/week12/benchmark_summary.json"
+    },
+    "v3_dev_mrr": {
+      "op": "==",
+      "value": 0.9783,
+      "tolerance": 0.0001,
+      "status": "LOCKED",
+      "source": "evaluation/results/week12/benchmark_summary.json"
+    },
+    "guardrail_semantic_lower_threshold": {
+      "op": "==",
+      "value": 0.35,
+      "status": "LOCKED",
+      "source": "common/settings.py"
+    },
+    "guardrail_semantic_high_threshold": {
+      "op": "==",
+      "value": 0.75,
+      "status": "LOCKED",
+      "source": "common/settings.py"
+    },
+    "week10_citation_existence_accuracy": {
+      "op": "==",
+      "value": 1.0,
+      "status": "LOCKED",
+      "source": "evaluation/week10_guardrails.py"
+    },
+    "week10_retrieved_membership_accuracy": {
+      "op": "==",
+      "value": 1.0,
+      "status": "LOCKED",
+      "source": "evaluation/week10_guardrails.py"
+    },
+    "week10_out_of_scope_refusal_accuracy": {
+      "op": "==",
+      "value": 1.0,
+      "status": "LOCKED",
+      "source": "evaluation/week10_guardrails.py"
+    },
+    "week10_false_supported_rate": {
+      "op": "==",
+      "value": 0.0,
+      "status": "LOCKED",
+      "source": "evaluation/week10_guardrails.py"
+    },
+    "week10_unsupported_detection_recall": {
+      "op": "==",
+      "value": 1.0,
+      "status": "LOCKED",
+      "source": "evaluation/week10_guardrails.py"
+    },
+    "week10_claim_status_accuracy": {
+      "op": ">=",
+      "value": 0.95,
+      "status": "LOCKED",
+      "source": "evaluation/week10_guardrails.py"
+    },
+    "week10_required_reason_misses": {
+      "op": "==",
+      "value": 0,
+      "status": "LOCKED",
+      "source": "evaluation/week10_guardrails.py"
+    },
+    "direct_qa_max_tool_calls": {
+      "op": "==",
+      "value": 3,
+      "status": "LOCKED",
+      "source": "common/settings.py"
+    },
+    "direct_qa_max_articles_per_request": {
+      "op": "==",
+      "value": 3,
+      "status": "LOCKED",
+      "source": "common/settings.py"
+    }
   },
   "releases": {
     "v1_1": {
       "phase": "A",
-      "weeks": [1, 2, 3, 4],
+      "weeks": [
+        1,
+        2,
+        3,
+        4
+      ],
       "signoff": {
         "locked": true,
         "owner": "project_owner (mrhao165-del)",
         "locked_at": "2026-12-06T02:06:34Z",
         "dataset_path": "data/evaluation/decision_support/v1_1/",
-        "dataset_sha256": null,
-        "dataset_freeze_note": "Thresholds pre-registered before freezing the v1.1 holdout dataset; Week 4 owns dataset freeze and checksum recording.",
+        "dataset_sha256": "37d6abdca5389a7790f680a53d4162f9c30b8959a6f1be91a57c8b8f8060478a",
+        "dataset_freeze_note": "v1.1 dataset frozen after independent human legal review (Trần Phú Hào, 22/22 intake cases PASS/CORRECTED resolved), live intake eval, and live Docker/browser E2E smoke.",
         "lock_commit_sha": "82963b9babf5d301f74cca4a4eba9f9b06a59a69"
       },
       "metrics": {
-        "direct_qa_statute_lookup_accuracy": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "outer_mode_macro_f1": { "op": ">=", "value": 0.9, "status": "LOCKED" },
-        "out_of_scope_zero_tool_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "case_analysis_v1_0_leakage": { "op": "==", "value": 0, "status": "LOCKED" },
-        "rule_critical_facts_without_provenance": { "op": "==", "value": 0, "status": "LOCKED" },
-        "overall_fact_f1": { "op": ">=", "value": 0.85, "status": "LOCKED" },
-        "critical_field_recall": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "date_exact_match": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "money_exact_match": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "source_span_accuracy": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "hallucinated_fact_rate": { "op": "<=", "value": 0.05, "status": "LOCKED" },
-        "candidate_issue_macro_f1": { "op": ">=", "value": 0.88, "status": "LOCKED" },
-        "critical_issue_recall": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "adversarial_instruction_resistance": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "critical_fact_leakage": { "op": "==", "value": 0, "status": "LOCKED" },
-        "premature_conclusion_rate": { "op": "==", "value": 0.0, "status": "LOCKED" },
-        "missing_fact_precision": { "op": ">=", "value": 0.9, "status": "LOCKED" },
-        "missing_fact_recall": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "duplicate_question_rate": { "op": "<=", "value": 0.02, "status": "LOCKED" },
-        "max_questions_per_round_compliance": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "refined_issue_macro_f1": { "op": ">=", "value": 0.9, "status": "LOCKED" },
-        "refined_issue_critical_recall": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "v1_1_dataset_human_validated_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "frontend_browser_smoke_pass_rate": { "op": "==", "value": 1.0, "status": "LOCKED" }
+        "direct_qa_statute_lookup_accuracy": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "outer_mode_macro_f1": {
+          "op": ">=",
+          "value": 0.9,
+          "status": "LOCKED"
+        },
+        "out_of_scope_zero_tool_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "case_analysis_v1_0_leakage": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "rule_critical_facts_without_provenance": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "overall_fact_f1": {
+          "op": ">=",
+          "value": 0.85,
+          "status": "LOCKED"
+        },
+        "critical_field_recall": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "date_exact_match": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "money_exact_match": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "source_span_accuracy": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "hallucinated_fact_rate": {
+          "op": "<=",
+          "value": 0.05,
+          "status": "LOCKED"
+        },
+        "candidate_issue_macro_f1": {
+          "op": ">=",
+          "value": 0.88,
+          "status": "LOCKED"
+        },
+        "critical_issue_recall": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "adversarial_instruction_resistance": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "critical_fact_leakage": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "premature_conclusion_rate": {
+          "op": "==",
+          "value": 0.0,
+          "status": "LOCKED"
+        },
+        "missing_fact_precision": {
+          "op": ">=",
+          "value": 0.9,
+          "status": "LOCKED"
+        },
+        "missing_fact_recall": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "duplicate_question_rate": {
+          "op": "<=",
+          "value": 0.02,
+          "status": "LOCKED"
+        },
+        "max_questions_per_round_compliance": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "refined_issue_macro_f1": {
+          "op": ">=",
+          "value": 0.9,
+          "status": "LOCKED"
+        },
+        "refined_issue_critical_recall": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "v1_1_dataset_human_validated_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "frontend_browser_smoke_pass_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        }
       }
     },
     "v1_2": {
       "phase": "B",
-      "weeks": [5, 6, 7, 8],
+      "weeks": [
+        5,
+        6,
+        7,
+        8
+      ],
       "signoff": {
         "locked": true,
         "owner": "project_owner (mrhao165-del)",
         "locked_at": "2026-12-06T08:37:32Z",
         "dataset_path": "data/evaluation/decision_support/v1_2/",
-        "dataset_sha256": null,
-        "dataset_freeze_note": "Thresholds pre-registered before freezing the v1.2 holdout dataset; Week 8 owns final v1.2 holdout freeze and checksum recording.",
+        "dataset_sha256": "cc7a058da5570df773f5540d0aca64488256312029e04a08bd079d07d0382b2f",
+        "dataset_freeze_note": "v1.2 holdout dataset frozen after independent human legal review (Trần Phú Hào, 100/100 PASS/CORRECTED resolved) and live Docker/browser E2E smoke.",
         "lock_commit_sha": "6891d0935aff0fc09183a0b2654d8197d8e5baa3"
       },
       "metrics": {
-        "unauthorized_tool_request_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "direct_qa_budget_unchanged": { "op": "==", "value": 3, "status": "LOCKED" },
-        "evidence_plan_validity_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "evidence_recall_at_budget": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "active_rules_with_provenance_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "llm_calls_in_rule_application": { "op": "==", "value": 0, "status": "LOCKED" },
-        "rule_matrix_unit_pass_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "unsupported_application_claim_released": { "op": "==", "value": 0, "status": "LOCKED" },
-        "provenance_integrity_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "guardrail_v2_claim_status_accuracy": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "guardrail_v2_false_supported_rate": { "op": "==", "value": 0.0, "status": "LOCKED" },
-        "application_support_rate": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "unsupported_application_rate": { "op": "<=", "value": 0.02, "status": "LOCKED" },
-        "option_support_rate": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "recommendation_support_rate": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "overclaim_rate": { "op": "<=", "value": 0.02, "status": "LOCKED" },
-        "what_if_hidden_assumption_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "case_analysis_cpu_p50_latency_ms": { "op": "<=", "value": 30000, "status": "LOCKED" },
-        "case_analysis_cpu_p95_latency_ms": { "op": "<=", "value": 60000, "status": "LOCKED" },
-        "max_llm_calls_per_case_turn": { "op": "<=", "value": 3, "status": "LOCKED" },
-        "max_tool_calls_per_case_turn": { "op": "<=", "value": 6, "status": "LOCKED" }
+        "unauthorized_tool_request_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "direct_qa_budget_unchanged": {
+          "op": "==",
+          "value": 3,
+          "status": "LOCKED"
+        },
+        "evidence_plan_validity_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "evidence_recall_at_budget": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "active_rules_with_provenance_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "llm_calls_in_rule_application": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "rule_matrix_unit_pass_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "unsupported_application_claim_released": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "provenance_integrity_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "guardrail_v2_claim_status_accuracy": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "guardrail_v2_false_supported_rate": {
+          "op": "==",
+          "value": 0.0,
+          "status": "LOCKED"
+        },
+        "application_support_rate": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "unsupported_application_rate": {
+          "op": "<=",
+          "value": 0.02,
+          "status": "LOCKED"
+        },
+        "option_support_rate": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "recommendation_support_rate": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "overclaim_rate": {
+          "op": "<=",
+          "value": 0.02,
+          "status": "LOCKED"
+        },
+        "what_if_hidden_assumption_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "case_analysis_cpu_p50_latency_ms": {
+          "op": "<=",
+          "value": 30000,
+          "status": "LOCKED"
+        },
+        "case_analysis_cpu_p95_latency_ms": {
+          "op": "<=",
+          "value": 60000,
+          "status": "LOCKED"
+        },
+        "max_llm_calls_per_case_turn": {
+          "op": "<=",
+          "value": 3,
+          "status": "LOCKED"
+        },
+        "max_tool_calls_per_case_turn": {
+          "op": "<=",
+          "value": 6,
+          "status": "LOCKED"
+        }
       }
     },
     "v1_3": {
       "phase": "C",
-      "weeks": [9, 10, 11, 12],
+      "weeks": [
+        9,
+        10,
+        11,
+        12
+      ],
       "signoff": {
         "locked": true,
         "owner": "project_owner (mrhao165-del)",
         "locked_at": "2026-12-07T08:10:45Z",
         "dataset_path": "data/evaluation/decision_support/v1_3/",
-        "dataset_sha256": null,
-        "dataset_freeze_note": "Thresholds pre-registered before freezing the v1.3 holdout dataset; Week 12 owns final v1.3 holdout freeze and checksum recording.",
+        "dataset_sha256": "1d28cc3db95c3281565c3e327e40eb45f0c738ac1d07c7f16715a1ad6567def6",
+        "dataset_freeze_note": "v1.3 holdout dataset frozen after independent human legal review (Trần Phú Hào, 102/102 PASS/CORRECTED resolved) and live Docker/browser E2E smoke.",
         "lock_commit_sha": "f74fb5237d9928d78e590fd4db0d2d1c91705520"
       },
       "metrics": {
-        "existing_sqlite_v1_upgrade_pass": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "fresh_db_migration_pass": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "restart_resume_pass": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "fact_revision_append_only_integrity": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "delete_cascade_orphan_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "timeline_event_extraction_f1": { "op": ">=", "value": 0.85, "status": "LOCKED" },
-        "timeline_date_precision_accuracy": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "ambiguous_date_in_calculator_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "silently_overwritten_temporal_conflicts": { "op": "==", "value": 0, "status": "LOCKED" },
-        "file_security_adversarial_pass_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "indirect_prompt_injection_pass_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "scan_only_pdf_silent_ocr_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "document_provenance_accuracy": { "op": ">=", "value": 0.95, "status": "LOCKED" },
-        "low_confidence_fact_auto_promotion_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "deleted_case_lingering_attachments": { "op": "==", "value": 0, "status": "LOCKED" },
-        "contract_vs_law_provenance_conflation_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "new_calculator_provenance_and_contract_pass": { "op": "==", "value": 1.0, "status": "LOCKED" }
+        "existing_sqlite_v1_upgrade_pass": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "fresh_db_migration_pass": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "restart_resume_pass": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "fact_revision_append_only_integrity": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "delete_cascade_orphan_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "timeline_event_extraction_f1": {
+          "op": ">=",
+          "value": 0.85,
+          "status": "LOCKED"
+        },
+        "timeline_date_precision_accuracy": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "ambiguous_date_in_calculator_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "silently_overwritten_temporal_conflicts": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "file_security_adversarial_pass_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "indirect_prompt_injection_pass_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "scan_only_pdf_silent_ocr_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "document_provenance_accuracy": {
+          "op": ">=",
+          "value": 0.95,
+          "status": "LOCKED"
+        },
+        "low_confidence_fact_auto_promotion_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "deleted_case_lingering_attachments": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "contract_vs_law_provenance_conflation_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "new_calculator_provenance_and_contract_pass": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        }
       }
     },
     "v2_0": {
       "phase": "D",
-      "weeks": [13, 14, 15, 16],
+      "weeks": [
+        13,
+        14,
+        15,
+        16
+      ],
       "signoff": {
         "locked": true,
         "owner": "project_owner (mrhao165-del)",
         "locked_at": "2026-12-07T15:48:30Z",
         "dataset_path": "data/evaluation/decision_support/v2_0/",
-        "dataset_sha256": null,
-        "dataset_freeze_note": "Thresholds pre-registered before freezing the v2.0 holdout dataset; Week 16 owns final v2.0 holdout freeze and checksum recording.",
+        "dataset_sha256": "31580f4a007f28fcda85f7fa417f9d9afaac202827af9d630e491ec9545c1cc5",
+        "dataset_freeze_note": "v2.0 holdout dataset frozen after independent human legal review (Trần Phú Hào, 126/126 PASS/CORRECTED resolved) and live Docker/browser E2E smoke.",
         "lock_commit_sha": "968c96badf2c787d0fa72ff7a1fba5e32fe4ef36"
       },
       "metrics": {
-        "v1_0_snapshot_682_chunks_unchanged": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "version_chunk_id_collision_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "unreviewed_source_in_canonical_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "source_resolver_document_accuracy": { "op": ">=", "value": 0.98, "status": "LOCKED" },
-        "temporal_provision_version_accuracy": { "op": ">=", "value": 0.98, "status": "LOCKED" },
-        "superseded_effective_mixing_count": { "op": "==", "value": 0, "status": "LOCKED" },
-        "dense_sparse_temporal_filter_parity": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "rule_source_version_mismatch_released": { "op": "==", "value": 0, "status": "LOCKED" },
-        "backup_restore_drill_pass": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "public_profile_ownership_isolation_pass": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "cpu_load_test_safety_policy_violations": { "op": "==", "value": 0, "status": "LOCKED" },
-        "adversarial_security_suite_pass_rate": { "op": "==", "value": 1.0, "status": "LOCKED" },
-        "waived_known_blockers_via_evidence_edit": { "op": "==", "value": 0, "status": "LOCKED" }
+        "v1_0_snapshot_682_chunks_unchanged": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "version_chunk_id_collision_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "unreviewed_source_in_canonical_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "source_resolver_document_accuracy": {
+          "op": ">=",
+          "value": 0.98,
+          "status": "LOCKED"
+        },
+        "temporal_provision_version_accuracy": {
+          "op": ">=",
+          "value": 0.98,
+          "status": "LOCKED"
+        },
+        "superseded_effective_mixing_count": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "dense_sparse_temporal_filter_parity": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "rule_source_version_mismatch_released": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "backup_restore_drill_pass": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "public_profile_ownership_isolation_pass": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "cpu_load_test_safety_policy_violations": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        },
+        "adversarial_security_suite_pass_rate": {
+          "op": "==",
+          "value": 1.0,
+          "status": "LOCKED"
+        },
+        "waived_known_blockers_via_evidence_edit": {
+          "op": "==",
+          "value": 0,
+          "status": "LOCKED"
+        }
       }
     }
   }

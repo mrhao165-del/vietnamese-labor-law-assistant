@@ -1,6 +1,6 @@
 # Đặc tả Kỹ thuật Giai đoạn A (`v1.1` — Tuần 1–4): Outer Routing, Case Intake, Missing Facts & Refined Issues
 
-> **Phạm vi:** Tuần 1 (`IMPLEMENTED`), Tuần 2 (`CODE_DONE_LIVE_PENDING`), **Tuần 3 (`PLANNED` — sẵn sàng triển khai ngay)**, Tuần 4 (`PLANNED`).
+> **Trạng thái hoàn tất (`RELEASE_READY_FROZEN_PARTIAL_LIVE_GATES`):** Tuần 1–4 (`v1.1`) đã triển khai hoàn tất, vượt qua toàn bộ cổng offline, ghi nhận independent human review (`Trần Phú Hào`: `10 PASS` dev, `8 PASS / 4 CORRECTED` holdout), đóng băng `dataset_sha256`, vượt live Docker/browser E2E smoke, và đo `--live` `CaseIntake` trên `gemini-3.1-flash-lite` (`candidate_issue_macro_f1=0.9545 PASS`, `critical_issue_recall=1.0 PASS`; strict fact tuple F1 dưới ngưỡng khóa — xem [v1_1_release_notes.md](../releases/v1_1_release_notes.md)). *(Khung đặc tả dưới đây giữ nguyên tài liệu thiết kế theo từng tuần.)*
 > **Mục tiêu phát hành `v1.1`:** Đưa nhánh `CASE_ANALYSIS` lên trạng thái tiếp nhận có cấu trúc (*facts + candidate issues → issue-driven missing facts → bounded clarification → refined issues → evidence request skeleton*), trong khi **bảo toàn 100%** hành vi `DIRECT_QA` của `v1.0.0`. Chưa phát hành kết luận áp rule hay recommendation mạnh ở `v1.1`.
 
 ---

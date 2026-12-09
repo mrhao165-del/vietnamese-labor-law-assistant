@@ -1,0 +1,20 @@
+{
+  "mode": "LIVE_OPT_IN",
+  "recorded_at_utc": "2026-12-09T03:16:07.135297+00:00",
+  "dataset_path": "data/evaluation/decision_support/v1_1/case_intake_dev.jsonl",
+  "dataset_sha256": "2f1a11a705760a8c33c1e9446750f49f232def79982c30cea638a25b3bbac575",
+  "case_count": 10,
+  "error_count": 0,
+  "model": "gemini-3.1-flash-lite",
+  "metrics": {
+    "overall_fact_f1": 0.631578947368421,
+    "critical_field_recall": 0.6666666666666666,
+    "date_exact_match": 1.0,
+    "money_exact_match": 0.0,
+    "source_span_accuracy": 0.6666666666666666,
+    "hallucinated_fact_rate": 0.4,
+    "candidate_issue_macro_f1": 0.9545454545454546,
+    "critical_issue_recall": 1.0
+  },
+  "prediction_errors": []
+}

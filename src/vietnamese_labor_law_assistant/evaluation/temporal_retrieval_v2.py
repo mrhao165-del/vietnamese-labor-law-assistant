@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import tempfile
 from collections.abc import Mapping, Sequence
@@ -12,6 +13,17 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from qdrant_client import QdrantClient
 
+from vietnamese_labor_law_assistant.agent.case_evidence_executor import CaseEvidenceExecutor
+from vietnamese_labor_law_assistant.agent.case_graph import CaseAnalysisStatus, CaseGraph
+from vietnamese_labor_law_assistant.agent.enums import AgentIntent, ToolName, WorkflowStatus
+from vietnamese_labor_law_assistant.agent.models import (
+    AgentAnswerDraft,
+    AgentAtomicClaim,
+    PlannedToolCall,
+    RouterOutput,
+)
+from vietnamese_labor_law_assistant.agent.policies import AgentPolicy
+from vietnamese_labor_law_assistant.agent.service import AgentService
 from vietnamese_labor_law_assistant.calculator.enums import ContractType, ProbationJobLevel
 from vietnamese_labor_law_assistant.calculator.errors import RuleVersionUnavailableError
 from vietnamese_labor_law_assistant.calculator.models import NoticePeriodInput, ProbationTermsInput
@@ -25,7 +37,19 @@ from vietnamese_labor_law_assistant.calculator.rules import (
     SOURCE_CHUNK_ARTICLE_35_NOTICE,
 )
 from vietnamese_labor_law_assistant.common.settings import Settings
+from vietnamese_labor_law_assistant.decision_support.enums import AssertionMode, SourceType
+from vietnamese_labor_law_assistant.decision_support.enums import (
+    VerificationStatus as FactVerificationStatus,
+)
 from vietnamese_labor_law_assistant.decision_support.issues import IssueCode
+from vietnamese_labor_law_assistant.decision_support.models import (
+    CandidateIssue,
+    CaseFact,
+    CaseIntakeInput,
+    CaseIntakeResult,
+    SourceSpan,
+)
+from vietnamese_labor_law_assistant.decision_support.policies import CaseAnalysisPolicy
 from vietnamese_labor_law_assistant.decision_support.provenance import ProvisionVersionSnapshot
 from vietnamese_labor_law_assistant.decision_support.rule_resolver import DecisionRuleResolver
 from vietnamese_labor_law_assistant.decision_support.rules import (
@@ -521,6 +545,22 @@ class _TemporalFixtureCorpus:
             source_block_end=0,
             data_snapshot_date=date(2026, 12, 7),
         )
+        self.doc_registry.register_version(
+            LegalDocumentVersion(
+                document_version_id=draft_ver_id,
+                document_id="vn_bll_2019",
+                promulgated_at=date(2028, 1, 1),
+                effective_from=date(2028, 1, 1),
+                status=LegalVersionStatus.DRAFT,
+                source_file="bll_draft_2028.docx",
+                source_file_sha256="1" * 64,
+                content_sha256=self.draft_chunk.content_sha256,
+                data_snapshot_date=date(2026, 12, 7),
+                review_status=DocumentReviewStatus.APPROVED,
+                manual_review_evidence_sha256="2" * 64,
+                supersedes_version_id=bll_v2.document_version_id,
+            )
+        )
         self.all_parity_chunks = [*self.temporal_chunks, self.draft_chunk]
 
         # Build real Qdrant :memory: store + real Bm25Store on the same chunks
@@ -558,6 +598,162 @@ def _check_gate(actual: float | int, spec: Mapping[str, Any]) -> bool:
     if op == "<=":
         return val <= target
     raise ValueError(f"Unsupported gate operator: {op}")
+
+
+def _run_ambiguous_agent_and_case_graph(
+    mcp_adapter: LegalRetrievalToolAdapter,
+    *,
+    query_text: str,
+    as_of_iso: str | None,
+) -> tuple[str, str, str]:
+    """Run AgentService and CaseGraph offline against an AMBIGUOUS_DOCUMENT MCP adapter."""
+
+    class _OfflineRouter:
+        async def classify(self, question: str) -> RouterOutput:
+            del question
+            return RouterOutput(
+                intent=AgentIntent.RETRIEVAL_ONLY,
+                confidence=0.95,
+                rationale_code="EXPLICIT_ARTICLE_LOOKUP",
+                requested_operation="article_lookup",
+                tool_plan=[
+                    PlannedToolCall(
+                        call_id="C-AMB-1",
+                        tool_name=ToolName.GET_ARTICLE,
+                        arguments={"article_number": 35},
+                        sequence=1,
+                        purpose="Lookup ambiguous article",
+                    )
+                ],
+            )
+
+    class _OfflineAnswerGen:
+        async def generate(
+            self,
+            question: str,
+            retrieval_result: dict[str, Any] | None,
+            calculator_result: dict[str, Any] | None,
+        ) -> AgentAnswerDraft:
+            del question, retrieval_result, calculator_result
+            return AgentAnswerDraft(
+                answer="Điều 35.",
+                citation_chunk_ids=[],
+                claims=[
+                    AgentAtomicClaim(
+                        claim_id="AGENT-CLM-1",
+                        text="Điều 35.",
+                        citation_chunk_ids=[],
+                    )
+                ],
+            )
+
+    class _AmbiguousRetrievalGateway:
+        async def execute(self, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            if tool_name == ToolName.GET_ARTICLE.value:
+                return mcp_adapter.get_article(
+                    int(arguments.get("article_number", 35)),
+                    as_of_date=as_of_iso,
+                    query_text=query_text,
+                ).model_dump(mode="json")
+            if tool_name == ToolName.GET_CLAUSE.value:
+                return mcp_adapter.get_clause(
+                    int(arguments.get("article_number", 35)),
+                    int(arguments.get("clause_number", 1)),
+                    as_of_date=as_of_iso,
+                    query_text=query_text,
+                ).model_dump(mode="json")
+            return mcp_adapter.search_labor_law(
+                str(arguments.get("query") or query_text),
+                as_of_date=as_of_iso,
+            ).model_dump(mode="json")
+
+    class _NoopCalcGateway:
+        async def execute(self, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            del arguments
+            return {
+                "ok": True,
+                "data": {
+                    "rule_id": "NOTICE_ART35_1_A_INDEFINITE",
+                    "notice_required": True,
+                    "notice_days": 45,
+                    "unit": "calendar_days",
+                },
+                "error": None,
+                "meta": {
+                    "tool": tool_name,
+                    "schema_version": "1.0",
+                    "request_id": "w14-eval",
+                },
+            }
+
+    class _OfflineCaseExtractor:
+        async def extract(self, case_input: CaseIntakeInput) -> CaseIntakeResult:
+            q = case_input.source_text
+            span = SourceSpan(start_offset=0, end_offset=len(q), text=q)
+            return CaseIntakeResult(
+                facts=[
+                    CaseFact(
+                        fact_id="CF-1",
+                        fact_key="CONTRACT_TYPE",
+                        fact_type="TEXT",
+                        raw_value=q,
+                        normalized_value="INDEFINITE",
+                        assertion_mode=AssertionMode.EXPLICIT,
+                        verification_status=FactVerificationStatus.UNVERIFIED,
+                        source_type=SourceType.USER_MESSAGE,
+                        source_ref=case_input.source_ref,
+                        source_span=span,
+                    ),
+                    CaseFact(
+                        fact_id="CF-2",
+                        fact_key="TERMINATION_SPECIAL_CASE",
+                        fact_type="ENUM",
+                        raw_value=q,
+                        normalized_value="NONE",
+                        assertion_mode=AssertionMode.EXPLICIT,
+                        verification_status=FactVerificationStatus.UNVERIFIED,
+                        source_type=SourceType.USER_MESSAGE,
+                        source_ref=case_input.source_ref,
+                        source_span=span,
+                    ),
+                    CaseFact(
+                        fact_id="CF-3",
+                        fact_key="EMPLOYEE_ROLE",
+                        fact_type="TEXT",
+                        raw_value=q,
+                        normalized_value="STANDARD",
+                        assertion_mode=AssertionMode.EXPLICIT,
+                        verification_status=FactVerificationStatus.UNVERIFIED,
+                        source_type=SourceType.USER_MESSAGE,
+                        source_ref=case_input.source_ref,
+                        source_span=span,
+                    ),
+                ],
+                candidate_issues=[
+                    CandidateIssue(issue_code=IssueCode.EMPLOYEE_UNILATERAL_TERMINATION),
+                ],
+            )
+
+    ret_gw = _AmbiguousRetrievalGateway()
+    calc_gw = _NoopCalcGateway()
+    agent_svc = AgentService(
+        router=_OfflineRouter(),
+        answer_generator=_OfflineAnswerGen(),
+        retrieval_gateway=ret_gw,
+        calculator_gateway=calc_gw,
+        policy=AgentPolicy(),
+    )
+    agent_res = asyncio.run(agent_svc.run(query_text))
+    case_graph = CaseGraph(
+        extractor=_OfflineCaseExtractor(),
+        policy=CaseAnalysisPolicy(),
+        evidence_executor=CaseEvidenceExecutor(
+            retrieval_gateway=ret_gw,
+            calculator_gateway=calc_gw,
+        ),
+    )
+    case_res = asyncio.run(case_graph.run(query_text))
+    return agent_res.status.value, case_res.status.value, case_res.reason_code
 
 
 def evaluate_week14_cases(
@@ -674,7 +870,6 @@ def evaluate_week14_cases(
             elif case.category == "TEMPORAL_PROVISION_SELECTION":
                 temporal_total += 1
                 if case.probe_kind == "DRAFT_VERSION_EXCLUDED":
-                    # Attempt resolving the explicit draft version id or searching for draft
                     hits = corpus.sparse_retriever.search(
                         "lao động",
                         top_k=50,
@@ -682,8 +877,22 @@ def evaluate_week14_cases(
                             document_version_id=draft_chunk.document_version_id
                         ),
                     ).results
-                    passed = len(hits) == 0
-                    detail = f"draft_hits={len(hits)}"
+                    resolver_error: str | None = None
+                    try:
+                        resolver.resolve_clause(
+                            case.article_number or 35,
+                            case.clause_number or 1,
+                            query_context=LegalQueryContext(
+                                document_id=case.document_id,
+                                document_version_id=case.document_version_id,
+                                as_of_date=case.as_of_date,
+                            ),
+                            query_text=case.query_text,
+                        )
+                    except RetrievalError as exc:
+                        resolver_error = getattr(exc, "reason_code", exc.code) or exc.code
+                    passed = len(hits) == 0 and resolver_error == case.expected_error_code
+                    detail = f"draft_hits={len(hits)}, resolver_error={resolver_error}"
                 else:
                     ctx = LegalQueryContext(
                         document_id=case.document_id,
@@ -1205,13 +1414,24 @@ def evaluate_week14_cases(
                         as_of_date=case.as_of_date.isoformat() if case.as_of_date else None,
                         query_text=case.query_text,
                     )
+                    agent_status, case_status, case_reason = _run_ambiguous_agent_and_case_graph(
+                        mcp_adapter,
+                        query_text=case.query_text,
+                        as_of_iso=case.as_of_date.isoformat() if case.as_of_date else None,
+                    )
                     passed = (
                         not resp.ok
                         and resp.error is not None
                         and resp.error.code == "AMBIGUOUS_DOCUMENT"
                         and "candidate_documents_summary" in resp.error.details
+                        and agent_status == WorkflowStatus.CLARIFICATION_REQUIRED.value
+                        and case_status == CaseAnalysisStatus.CLARIFICATION_REQUIRED.value
+                        and case_reason == "AMBIGUOUS_DOCUMENT"
                     )
-                    detail = f"mcp_error={resp.error.code if resp.error else None}"
+                    detail = (
+                        f"mcp_error={resp.error.code if resp.error else None}, "
+                        f"agent={agent_status}, case_graph={case_status}/{case_reason}"
+                    )
 
             if not passed:
                 failures.append(f"{case.case_id}:{case.probe_kind}:{detail}")

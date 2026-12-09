@@ -20,7 +20,7 @@
   "dataset_summary": {
     "dataset_path": "data/evaluation/decision_support/v1_2/week5_evidence_plan_cases.jsonl",
     "case_count": 12,
-    "frozen_final": false,
+    "frozen_final": true,
     "mismatched_case_ids": []
   },
   "evidence_plan_metrics": {
@@ -43,84 +43,10 @@
       "5": 1
     },
     "exact_case_match_count": 12,
-    "p50_latency_ms": 8303.49,
-    "p95_latency_ms": 8314.61
+    "p50_latency_ms": null,
+    "p95_latency_ms": null
   },
-  "mcp_session_reuse_benchmark": {
-    "benchmark": "week5_mcp_session_reuse",
-    "mode": "real",
-    "iterations": 3,
-    "recorded_at_utc": "2026-12-06T09:01:47Z",
-    "calculator": {
-      "calls_per_iteration": 2,
-      "iterations": 3,
-      "sessions_spawned_baseline_per_iteration": 2,
-      "sessions_spawned_batched_per_iteration": 1,
-      "sessions_spawned_baseline_total": 6,
-      "sessions_spawned_batched_total": 3,
-      "baseline_samples_ms": [
-        1603.82,
-        1602.44,
-        1607.16
-      ],
-      "batched_samples_ms": [
-        794.7,
-        835.72,
-        801.35
-      ],
-      "baseline_p50_ms": 1603.82,
-      "baseline_p95_ms": 1607.16,
-      "batched_p50_ms": 801.35,
-      "batched_p95_ms": 835.72,
-      "speedup_ratio_p50": 2.001,
-      "all_calls_ok": true
-    },
-    "retrieval": {
-      "calls_per_iteration": 3,
-      "iterations": 3,
-      "sessions_spawned_baseline_per_iteration": 3,
-      "sessions_spawned_batched_per_iteration": 1,
-      "sessions_spawned_baseline_total": 9,
-      "sessions_spawned_batched_total": 3,
-      "baseline_samples_ms": [
-        22842.59,
-        22519.9,
-        22365.49
-      ],
-      "batched_samples_ms": [
-        7508.79,
-        7449.57,
-        7513.26
-      ],
-      "baseline_p50_ms": 22519.9,
-      "baseline_p95_ms": 22842.59,
-      "batched_p50_ms": 7508.79,
-      "batched_p95_ms": 7513.26,
-      "speedup_ratio_p50": 2.999,
-      "all_calls_ok": true
-    },
-    "combined": {
-      "calls_per_turn": 5,
-      "sessions_spawned_baseline_per_turn": 5,
-      "sessions_spawned_batched_per_turn": 2,
-      "baseline_samples_ms": [
-        24446.41,
-        24122.34,
-        23972.65
-      ],
-      "batched_samples_ms": [
-        8303.49,
-        8285.29,
-        8314.61
-      ],
-      "baseline_p50_ms": 24122.34,
-      "baseline_p95_ms": 24446.41,
-      "batched_p50_ms": 8303.49,
-      "batched_p95_ms": 8314.61,
-      "speedup_ratio_p50": 2.905
-    },
-    "all_calls_ok": true
-  },
+  "mcp_session_reuse_benchmark": null,
   "threshold_gate_status": {
     "unauthorized_tool_request_count": {
       "status": "PASS",

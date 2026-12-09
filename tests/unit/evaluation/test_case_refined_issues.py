@@ -246,8 +246,8 @@ def test_v1_1_draft_datasets_and_review_packet_contracts() -> None:
 
     holdout_cases = load_case_intake_evaluation_cases(holdout_path)
     assert len(holdout_cases) == 12
-    assert all(case.human_validated is False for case in holdout_cases)
-    assert all(case.review_status == "PENDING" for case in holdout_cases)
+    assert all(case.human_validated is True for case in holdout_cases)
+    assert all(case.review_status == "PASS" for case in holdout_cases)
 
     wf_cases = load_case_workflow_eval_cases(workflow_path)
     assert len(wf_cases) == 12
@@ -256,8 +256,8 @@ def test_v1_1_draft_datasets_and_review_packet_contracts() -> None:
     assert wf_run.metrics.refined_issue_macro_f1 == pytest.approx(1.0)
 
     draft_meta = json.loads((V1_1_DATA_DIR / "holdout_draft_metadata.json").read_text("utf-8"))
-    assert draft_meta["frozen_final"] is False
-    assert draft_meta["human_validated"] is False
+    assert draft_meta["frozen_final"] is True
+    assert draft_meta["human_validated"] is True
     assert (
         hashlib.sha256(holdout_path.read_bytes()).hexdigest() == draft_meta["holdout_draft_sha256"]
     )

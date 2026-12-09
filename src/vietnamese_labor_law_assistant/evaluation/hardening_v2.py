@@ -399,13 +399,13 @@ def _probe_backup_restore(probe_kind: str) -> tuple[bool, str]:
             repo = ConversationRepository(db_path)
             repo.initialize()
             rev = current_database_revision(db_path)
-            with contextlib.closing(sqlite3.connect(db_path, timeout=5.0)) as conn:
+            with contextlib.closing(repo._connect()) as conn:
                 journal = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
                 sync_val = int(conn.execute("PRAGMA synchronous").fetchone()[0])
                 fk_val = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])
-            # SQLite DELETE/WAL defaults to synchronous=NORMAL (1) and per-conn FK pragma;
-            # verify repo connection explicitly configures WAL and Alembic head cleanly.
-            passed = journal == "wal" and sync_val in (1, 2) and rev == HEAD_DATABASE_REVISION
+            passed = (
+                journal == "wal" and sync_val == 1 and fk_val == 1 and rev == HEAD_DATABASE_REVISION
+            )
             return passed, f"journal={journal}, sync={sync_val}, fk={fk_val}, rev={rev}"
 
         if probe_kind == "MIGRATION_0003_UPGRADE_DOWNGRADE_UPGRADE":
@@ -1064,15 +1064,17 @@ def _probe_cpu_load(probe_kind: str, case: Week15HardeningCase) -> tuple[bool, s
                             json={"question": f"Điều 35 #{idx}"},
                             headers={"Authorization": f"Bearer {tok}"},
                         )
-                        for idx in range(4)
+                        for idx in range(case.request_count)
                     ]
                     health = client.get("/health")
         passed = (
             d1.allowed
             and d2.allowed
             and not d3.allowed
+            and len(codes) == case.request_count
             and codes[0].status_code == 200
             and codes[2].status_code == 429
+            and sum(c.status_code == 429 for c in codes) == max(0, case.request_count - 2)
             and int(codes[2].headers["Retry-After"]) >= 1
             and health.status_code == 200
         )

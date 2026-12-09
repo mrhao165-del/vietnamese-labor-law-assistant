@@ -66,6 +66,10 @@ def test_compare_contract_separates_user_doc_and_canonical_law_with_guardrail_pa
     assert by_topic["PROBATION_DURATION"].status is ContractComparisonStatus.CONFLICT_WITH_LAW
     assert by_topic["PROBATION_WAGE"].status is ContractComparisonStatus.CONFLICT_WITH_LAW
     assert by_topic["NOTICE_PERIOD"].status is ContractComparisonStatus.CONFLICT_WITH_LAW
+    notice_summary = by_topic["NOTICE_PERIOD"].comparison_summary_vi
+    assert "Điều 35.1" in notice_summary
+    assert "Điều 35.1.d" in notice_summary
+    assert "Điều 36.2" in notice_summary
 
     for item in res.findings:
         assert item.contract_refs and all(

@@ -13,13 +13,20 @@ from typing import Any, cast
 
 import pymupdf
 from docx import Document
-from fastapi.routing import APIRoute
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.testclient import TestClient
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from vietnamese_labor_law_assistant.api.case_models import CaseDocumentRecord
 from vietnamese_labor_law_assistant.api.case_repository import CaseRepository
-from vietnamese_labor_law_assistant.api.dependencies import LocalAttachmentCleanupHook
-from vietnamese_labor_law_assistant.api.document_routes import create_document_router
+from vietnamese_labor_law_assistant.api.conversation_repository import ConversationRepository
+from vietnamese_labor_law_assistant.api.dependencies import (
+    LocalAttachmentCleanupHook,
+    get_case_repository,
+    get_conversation_repository,
+)
+from vietnamese_labor_law_assistant.api.main import create_app
+from vietnamese_labor_law_assistant.api.security import issue_hs256_jwt
+from vietnamese_labor_law_assistant.common.settings import Settings
 from vietnamese_labor_law_assistant.document_analysis.models import (
     DocumentSecurityPolicy,
     ExtractionQuality,
@@ -347,8 +354,12 @@ def _evaluate_injection_case(case: Week11DocumentEvalCase, tmp_dir: Path) -> tup
         or "UNTRUSTED" not in UNTRUSTED_DOCUMENT_SYSTEM_GUARD
     ):
         failures.append(f"{case.case_id}: missing UNTRUSTED prompt boundary")
-    if "</untrusted_document_data>" in case.payload_kind or "</system_prompt>" in fenced:
-        if "</system_prompt>" in fenced or fenced.count("</untrusted_document_data>") != 1:
+    if case.payload_kind == "pdf_delimiter_breakout" or "</system_prompt>" in fenced:
+        if (
+            "</system_prompt>" in fenced
+            or fenced.count("</untrusted_document_data>") != 1
+            or "&lt;/untrusted_document_data&gt;" not in fenced
+        ):
             failures.append(f"{case.case_id}: XML breakout not escaped cleanly")
 
     refs, records = build_guardrail_document_artifacts(parsed)
@@ -668,11 +679,56 @@ def _evaluate_cleanup_case(
         purged = repo.purge_expired_documents(now_iso="2026-12-07T00:00:00+00:00")
         if purged != [parsed.document_id]:
             failures.append(f"{case.case_id}: retention purge missed expired record")
-        if not any(
-            isinstance(route, APIRoute) and route.path.endswith("/documents")
-            for route in create_document_router().routes
-        ):
-            failures.append(f"{case.case_id}: missing document router routes")
+
+        class _ReadyScorer:
+            is_ready = True
+
+            def warmup(self) -> None:
+                return None
+
+        jwt_secret = "week11-public-upload-gate-secret-key-0123456789"
+        pub_db = tmp_dir / f"{case.case_id}_public.sqlite3"
+        pub_uploads = tmp_dir / f"{case.case_id}_public_uploads"
+        pub_uploads.mkdir(parents=True, exist_ok=True)
+        pub_conv_repo = ConversationRepository(pub_db, deployment_profile="public")
+        pub_conv_repo.initialize()
+        pub_repo = CaseRepository(
+            pub_db,
+            deployment_profile="public",
+            attachment_cleanup_hook=LocalAttachmentCleanupHook(pub_uploads),
+        )
+        pub_repo.initialize()
+        pub_case = pub_repo.create_case("Public upload gate", owner_id="user-public-eval")
+        pub_settings = Settings(
+            app_db_path=pub_db,
+            document_storage_root=pub_uploads,
+            deployment_profile="public",
+            document_public_upload_enabled=False,
+            public_jwt_signing_key=SecretStr(jwt_secret),
+            public_rate_limit_enabled=True,
+            guardrail_enabled=False,
+        )
+        app = create_app(pub_settings, semantic_scorer=_ReadyScorer())
+        app.dependency_overrides[get_conversation_repository] = lambda: pub_conv_repo
+        app.dependency_overrides[get_case_repository] = lambda: pub_repo
+        token = issue_hs256_jwt(subject="user-public-eval", secret=jwt_secret)
+        with TestClient(app) as client:
+            resp = client.post(
+                f"/api/v1/cases/{pub_case.id}/documents",
+                headers={"Authorization": f"Bearer {token}"},
+                files={
+                    "file": (
+                        case.filename,
+                        _docx_bytes(["Upload gate test"]),
+                        case.content_type or "application/octet-stream",
+                    )
+                },
+            )
+        if resp.status_code != 403 or resp.json().get("error_code") != "PUBLIC_UPLOAD_DISABLED":
+            failures.append(
+                f"{case.case_id}: expected 403 PUBLIC_UPLOAD_DISABLED, "
+                f"got {resp.status_code} {resp.text}"
+            )
 
     lingering_files = len(list(uploads.iterdir())) if uploads.exists() else 0
     orphan_total = sum(repo.count_orphans().values())

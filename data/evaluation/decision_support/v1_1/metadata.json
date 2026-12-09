@@ -2,16 +2,34 @@
   "dataset_id": "case_intake_v1_1_development",
   "dataset_version": "v1_1_dev",
   "purpose": "Week-2 Case Intake development evaluation",
-  "frozen_final": false,
-  "human_validated": false,
-  "review_status": "PENDING_HUMAN_REVIEW",
+  "frozen_final": true,
+  "human_validated": true,
+  "review_status": "FROZEN_FINAL_INDEPENDENT_HUMAN_VALIDATED",
   "live_evaluation": {
-    "status": "LIVE_EVAL_NOT_RUN",
-    "reason": "Development labels and deterministic evaluator were created offline; no provider run is recorded."
+    "status": "COMPLETED",
+    "mode": "LIVE_OPT_IN",
+    "model": "gemini-3.1-flash-lite",
+    "recorded_at_utc": "2026-12-09T03:16:07.135297+00:00",
+    "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_dev.json",
+    "case_count": 10,
+    "error_count": 0,
+    "metrics": {
+      "overall_fact_f1": 0.631578947368421,
+      "critical_field_recall": 0.6666666666666666,
+      "date_exact_match": 1.0,
+      "money_exact_match": 0.0,
+      "source_span_accuracy": 0.6666666666666666,
+      "hallucinated_fact_rate": 0.4,
+      "candidate_issue_macro_f1": 0.9545454545454546,
+      "critical_issue_recall": 1.0
+    }
   },
   "record_requirements": [
     "all implemented candidate issue codes",
     "multi-issue and no-supported-issue cases",
     "money, exact date, ambiguous time, paraphrase, incomplete fact, and adversarial input coverage"
-  ]
+  ],
+  "dataset_sha256": "46fac0adf0cd3ccb20dc4990f3da3f8e0bd8705b008bed1aebf5f01ab9e8dbd3",
+  "review_packet_path": "data/evaluation/decision_support/v1_1/case_intake_dev_review_packet.csv",
+  "review_packet_sha256": "822989dc439d0db95e055eed3996c723aaee98831e1cd1d71bffcf83263e516e"
 }

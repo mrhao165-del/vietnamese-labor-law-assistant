@@ -1,0 +1,36 @@
+{
+  "schema_version": "2.0",
+  "release": "v2_0",
+  "executed_at_utc": "2026-12-09T03:14:03Z",
+  "browser": "Microsoft Edge (headless Chromium CDP)",
+  "url": "http://127.0.0.1:8080/",
+  "all_passed": true,
+  "flow1_checks": {
+    "mode_badge_direct_qa": true,
+    "has_notice_45_days": true,
+    "no_case_tab_leak": true,
+    "has_citations_tab": true
+  },
+  "flow2_checks": {
+    "turn1_case_mode_badge": true,
+    "turn1_case_tab_open": true,
+    "turn1_clarification_rendered": true,
+    "turn2_case_tab_present": true,
+    "turn2_disclaimer_present": true,
+    "turn2_sections_rendered": true
+  },
+  "flow3_checks": {
+    "timeline_section_rendered": true,
+    "temporal_conflict_rendered": true
+  },
+  "flow4_checks": {
+    "docx_uploaded_ui": true,
+    "user_doc_vs_canonical_law_rendered": true,
+    "doc_deleted_via_ui": true,
+    "case_deleted_via_ui": true,
+    "zero_js_exceptions": true,
+    "zero_console_errors": true
+  },
+  "exceptions": [],
+  "console_errors": []
+}

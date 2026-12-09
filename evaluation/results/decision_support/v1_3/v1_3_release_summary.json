@@ -1,16 +1,32 @@
 {
   "release": "v1_3",
-  "release_readiness": "OFFLINE_GATES_PASS_HUMAN_REVIEW_AND_HOLDOUT_FREEZE_PENDING",
+  "release_readiness": "RELEASE_READY_FROZEN",
   "thresholds_locked": true,
   "threshold_lock_commit_sha": "f74fb5237d9928d78e590fd4db0d2d1c91705520",
-  "frozen_final": false,
-  "dataset_sha256_frozen": null,
+  "frozen_final": true,
+  "dataset_sha256_frozen": "1d28cc3db95c3281565c3e327e40eb45f0c738ac1d07c7f16715a1ad6567def6",
   "offline_gates_passed_count": 17,
   "offline_gates_total": 17,
   "offline_checks_passed": true,
   "offline_failures": [],
   "draft_cases_total": 102,
   "draft_cases_passed": 102,
+  "independent_human_review": {
+    "status": "INDEPENDENT_REVIEW_RECORDED",
+    "total_rows": 102,
+    "blank_rows": 0,
+    "filled_rows": 102,
+    "independent_valid_rows": 102,
+    "project_author_rows": 0,
+    "decision_counts": {
+      "CORRECTED": 7,
+      "PASS": 95
+    }
+  },
+  "live_e2e_smoke": {
+    "docker_e2e_all_passed": true,
+    "browser_e2e_all_passed": true
+  },
   "deployment_profiles": {
     "local": {
       "status": "SUPPORTED_OFFLINE_AND_LOCAL_UI",
@@ -27,10 +43,7 @@
       "note": "Document upload intentionally blocked on public profile until Week 15 authentication, authorization, and rate limiting land."
     }
   },
-  "pending_external_verification": [
-    "Independent human legal review of all 102 draft v1.3 cases before freezing dataset_sha256",
-    "Live browser E2E smoke test on running Docker CPU stack (frontend + API + SQLite)"
-  ],
+  "pending_external_verification": [],
   "source_reports": {
     "week9": "evaluation/results/decision_support/v1_3/week9_case_memory_verification.json",
     "week10": "evaluation/results/decision_support/v1_3/week10_timeline_verification.json",

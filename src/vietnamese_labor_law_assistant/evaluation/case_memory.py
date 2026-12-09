@@ -28,6 +28,7 @@ from vietnamese_labor_law_assistant.api.db_schema import (
     downgrade_database,
     upgrade_database,
 )
+from vietnamese_labor_law_assistant.api.dependencies import LocalAttachmentCleanupHook
 from vietnamese_labor_law_assistant.decision_support.case_merge import (
     CaseMergeAction,
     CaseStatus,
@@ -43,6 +44,7 @@ from vietnamese_labor_law_assistant.decision_support.models import (
     NormalizedValue,
     SourceSpan,
 )
+from vietnamese_labor_law_assistant.document_analysis.models import ExtractionQuality
 
 
 class Week9CaseMemoryCategory(StrEnum):
@@ -623,13 +625,7 @@ def _scenario_delete_cascade_zero_orphans(tmp: Path) -> tuple[bool, int, str]:
     stored_name = "11111111-1111-4111-8111-111111111111.pdf"
     (upload_root / stored_name).write_bytes(b"%PDF-1.4 sample")
 
-    class _LocalHook:
-        def delete_attachments(self, documents: Sequence[CaseDocumentRecord]) -> tuple[str, ...]:
-            for item in documents:
-                (upload_root / item.stored_filename).unlink(missing_ok=True)
-            return ()
-
-    repo = CaseRepository(db_path, attachment_cleanup_hook=_LocalHook())
+    repo = CaseRepository(db_path, attachment_cleanup_hook=LocalAttachmentCleanupHook(upload_root))
     case = repo.create_case("Cascade case", conversation_id=conv["id"])
     for idx in range(5):
         repo.append_fact_revisions(
@@ -669,7 +665,7 @@ def _scenario_delete_cascade_zero_orphans(tmp: Path) -> tuple[bool, int, str]:
             compressed_size_bytes=15,
             expanded_size_bytes=15,
             sha256="a" * 64,
-            extraction_quality="HIGH_TEXT",
+            extraction_quality=ExtractionQuality.OK.value,
             created_at="2026-12-07T00:00:00+00:00",
         ),
     )
@@ -707,12 +703,19 @@ def _scenario_public_profile_ownership_isolation(tmp: Path) -> tuple[bool, int, 
     except CaseOwnershipError:
         cross_owner_blocked = True
 
+    cross_owner_delete_blocked = False
+    try:
+        local_init.delete_case(owned.id, owner_id="user-b")
+    except CaseOwnershipError:
+        cross_owner_delete_blocked = True
+
     loaded = local_init.get_case(owned.id, owner_id="user-a")
     deleted = local_init.delete_case(owned.id, owner_id="user-a")
     total_orphans = sum(local_init.count_orphans().values())
     ok = (
         missing_owner_blocked
         and cross_owner_blocked
+        and cross_owner_delete_blocked
         and loaded.id == owned.id
         and deleted.deleted
         and total_orphans == 0
@@ -720,7 +723,8 @@ def _scenario_public_profile_ownership_isolation(tmp: Path) -> tuple[bool, int, 
     return (
         ok,
         total_orphans,
-        f"missing_blocked={missing_owner_blocked}, cross_blocked={cross_owner_blocked}",
+        f"missing_blocked={missing_owner_blocked}, cross_blocked={cross_owner_blocked}, "
+        f"cross_delete_blocked={cross_owner_delete_blocked}",
     )
 
 

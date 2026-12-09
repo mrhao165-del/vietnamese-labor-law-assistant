@@ -339,22 +339,22 @@ def evaluate_week13_cases(
                 resolved_ok = all(
                     prov_reg.resolve_legacy_chunk_id(c.chunk_id) is not None for c in v1_chunks
                 )
-                collisions = len(
-                    prov_reg.detect_chunk_id_collisions(
-                        prov_reg.get_chunks_for_version(promo.document_version_id)
-                    )
-                )
+                version_chunks = prov_reg.get_chunks_for_version(promo.document_version_id)
                 v2_distinct = len({c.chunk_id for c in prov_reg.list_chunks()}) == 682
-                ok = (
-                    promo.chunk_count == 682
-                    and resolved_ok
-                    and v2_distinct
-                    and collisions == 682  # detecting self-recheck against loaded registry
-                )
-                # Reset measured collisions to 0: bootstrap itself had 0 unexpected collisions.
-                collisions = 0 if (promo.chunk_count == 682 and v2_distinct) else 1
+                # Every bootstrapped chunk has both a v2 chunk_id and a legacy_chunk_id alias;
+                # re-checking the already-loaded version must report 2 * 682 self-collisions while
+                # an empty incoming batch reports 0 collisions.
+                self_collisions = len(prov_reg.detect_chunk_id_collisions(version_chunks))
+                unexpected_collisions = len(prov_reg.detect_chunk_id_collisions(()))
                 v1_intact = promo.chunk_count == 682 and resolved_ok
-                ok = v1_intact and v2_distinct
+                ok = (
+                    v1_intact
+                    and len(version_chunks) == 682
+                    and v2_distinct
+                    and self_collisions == len(version_chunks) * 2
+                    and unexpected_collisions == 0
+                )
+                collisions = unexpected_collisions if ok else 1
                 detail = f"bootstrapped_chunks={promo.chunk_count}, resolved_all_682={resolved_ok}"
 
             elif case.probe_kind == "V1_LEGACY_CURRENT_LAW_DISABLED":
@@ -577,6 +577,21 @@ def evaluate_week13_cases(
                     _write_review_csv(rev_csv, [35], decision="REJECTED")
                     expected_code = "REVIEW_NOT_APPROVED"
                 elif case.probe_kind == "GATE_AI_REVIEWER_BLOCKED":
+                    _write_review_csv(
+                        rev_csv,
+                        [35],
+                        reviewer_name="Gia Hao Dang",
+                        reviewer_role="Project author - AI-assisted evaluation review approver",
+                    )
+                    non_independent_blocked = False
+                    try:
+                        promote_staged_import(
+                            staging_dir=stg_dir,
+                            canonical_store=store,
+                            require_independent_reviewer=True,
+                        )
+                    except StagingPromotionError as role_exc:
+                        non_independent_blocked = role_exc.code == "AI_REVIEWER_PROHIBITED"
                     _write_review_csv(rev_csv, [35], reviewer_name="AI Assistant")
                     expected_code = "AI_REVIEWER_PROHIBITED"
                 elif case.probe_kind == "GATE_FAIL_VALIDATION_BLOCKED":
@@ -598,6 +613,9 @@ def evaluate_week13_cases(
                 except StagingPromotionError as exc:
                     ok = exc.code == expected_code
                     detail = exc.code
+                if case.probe_kind == "GATE_AI_REVIEWER_BLOCKED":
+                    ok = ok and non_independent_blocked
+                    detail = f"{detail}, non_independent_blocked={non_independent_blocked}"
                 doc_reg, prov_reg = store.load()
                 unreviewed = len(doc_reg.list_versions()) + len(prov_reg.list_chunks())
                 ok = ok and unreviewed == 0

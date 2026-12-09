@@ -25,7 +25,7 @@ def test_week10_draft_timeline_dataset_passes_all_24_cases() -> None:
     dataset_path = ROOT / "data/evaluation/decision_support/v1_3/week10_timeline_cases.jsonl"
     cases = load_timeline_eval_cases(dataset_path)
     assert len(cases) == 24
-    assert all(case.frozen_final is False for case in cases)
+    assert all(case.frozen_final is True for case in cases)
 
     report = evaluate_timeline_cases(cases)
     assert report.failures == []
@@ -110,6 +110,6 @@ def test_verify_v1_3_week10_script_logic_reports_all_4_locked_gates_pass() -> No
     assert exit_code == 0
     assert report["offline_checks_passed"] is True
     assert report["thresholds_locked"] is True
-    assert report["frozen_final"] is False
+    assert report["frozen_final"] is True
     assert report["week10_gates_passed_count"] == 4
     assert report["week10_gates_total"] == 4

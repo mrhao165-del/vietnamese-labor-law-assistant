@@ -437,6 +437,55 @@ def test_explicit_article_plan_recovers_out_of_scope_and_replaces_search() -> No
         ToolName.GET_ARTICLE,
     ]
 
+    substituted = RouterOutput(
+        intent=AgentIntent.RETRIEVAL_AND_CALCULATOR,
+        confidence=1,
+        rationale_code="LEGAL_BASIS",
+        requested_operation="NOTICE_WITH_BASIS",
+        tool_plan=[
+            PlannedToolCall(
+                call_id="calculate",
+                tool_name=ToolName.CALCULATE_NOTICE_PERIOD,
+                arguments={"contract_type": "INDEFINITE"},
+                sequence=1,
+            ),
+            PlannedToolCall(
+                call_id="get_art_001",
+                tool_name=ToolName.GET_ARTICLE,
+                arguments={"article_number": 35},
+                sequence=2,
+            ),
+        ],
+    )
+    realigned = AgentService._align_explicit_article_plan(substituted, [999])
+    assert realigned.intent is AgentIntent.RETRIEVAL_AND_CALCULATOR
+    assert [(call.tool_name, call.arguments, call.sequence) for call in realigned.tool_plan] == [
+        (ToolName.CALCULATE_NOTICE_PERIOD, {"contract_type": "INDEFINITE"}, 1),
+        (ToolName.GET_ARTICLE, {"article_number": 999}, 2),
+    ]
+
+    matched = RouterOutput(
+        intent=AgentIntent.RETRIEVAL_AND_CALCULATOR,
+        confidence=1,
+        rationale_code="LEGAL_BASIS",
+        requested_operation="NOTICE_WITH_BASIS",
+        tool_plan=[
+            PlannedToolCall(
+                call_id="calculate",
+                tool_name=ToolName.CALCULATE_NOTICE_PERIOD,
+                arguments={"contract_type": "INDEFINITE"},
+                sequence=1,
+            ),
+            PlannedToolCall(
+                call_id="get_art_001",
+                tool_name=ToolName.GET_ARTICLE,
+                arguments={"article_number": 35},
+                sequence=2,
+            ),
+        ],
+    )
+    assert AgentService._align_explicit_article_plan(matched, [35]) is matched
+
 
 @pytest.mark.asyncio
 async def test_duplicate_article_executes_only_one_call() -> None:

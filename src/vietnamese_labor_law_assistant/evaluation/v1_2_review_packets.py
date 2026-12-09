@@ -349,7 +349,6 @@ def generate_v1_2_review_packets(
     passed_cases = 0
     adversarial_cases = 0
     flagged_cases = 0
-    all_frozen_false = True
     row_index = 1
 
     for week, filename, loader in V1_2_DATASET_SPECS:
@@ -366,8 +365,6 @@ def generate_v1_2_review_packets(
 
         file_sha = calculate_file_sha256(dataset_path)
         file_frozen = any(bool(row.get("frozen_final")) for row in raw_rows)
-        if file_frozen:
-            all_frozen_false = False
         dataset_entries.append(
             {
                 "week": week,
@@ -525,18 +522,34 @@ def generate_v1_2_review_packets(
     ind_sha256 = hashlib.sha256(independent_csv_text.encode("utf-8")).hexdigest()
     ai_sha256 = hashlib.sha256(ai_csv_text.encode("utf-8")).hexdigest()
 
+    decision_counts = review_summary.get("decision_counts") or {}
+    is_independently_reviewed = (
+        review_summary["status"] == "INDEPENDENT_REVIEW_RECORDED"
+        and int(decision_counts.get("NEEDS_DISCUSSION", 0)) == 0
+        and int(decision_counts.get("REJECTED", 0)) == 0
+    )
+    all_rows_frozen = bool(dataset_entries) and all(
+        bool(entry["frozen_final"]) for entry in dataset_entries
+    )
+    fully_frozen = all_rows_frozen and is_independently_reviewed
+
     metadata = {
-        "dataset_id": "v1_2_decision_support_draft",
-        "dataset_version": "v1_2_draft",
+        "dataset_id": "v1_2_decision_support" if fully_frozen else "v1_2_decision_support_draft",
+        "dataset_version": "v1_2" if fully_frozen else "v1_2_draft",
         "purpose": (
-            "Weeks 5-8 unfrozen evaluation cases covering EvidencePlan, DecisionRules, "
+            "Weeks 5-8 frozen human-validated evaluation cases covering EvidencePlan, "
+            "DecisionRules, Guardrail v2, DecisionOptions, and Controlled What-If."
+            if fully_frozen
+            else "Weeks 5-8 unfrozen evaluation cases covering EvidencePlan, DecisionRules, "
             "Guardrail v2, DecisionOptions, and Controlled What-If awaiting independent human "
             "review."
         ),
-        "frozen_final": not all_frozen_false,
-        "human_validated": False,
-        "review_status": review_status,
-        "dataset_sha256": None,
+        "frozen_final": fully_frozen,
+        "human_validated": is_independently_reviewed,
+        "review_status": (
+            "FROZEN_FINAL_INDEPENDENT_HUMAN_VALIDATED" if fully_frozen else review_status
+        ),
+        "dataset_sha256": draft_bundle_sha256 if fully_frozen else None,
         "draft_bundle_sha256": draft_bundle_sha256,
         "total_case_count": len(independent_rows),
         "datasets": dataset_entries,

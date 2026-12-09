@@ -14,7 +14,7 @@ def test_week13_corpus_identity_draft_dataset_passes_all_20_cases() -> None:
         root / "data/evaluation/decision_support/v2_0/week13_corpus_identity_cases.jsonl"
     )
     assert len(cases) == 20
-    assert all(not c.frozen_final for c in cases)
+    assert all(c.frozen_final for c in cases)
     report = evaluate_week13_cases(cases, repo_root=root)
     assert report.failures == ()
     assert report.metrics.total_cases == 20

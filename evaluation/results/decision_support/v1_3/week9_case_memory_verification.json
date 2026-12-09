@@ -2,10 +2,10 @@
   "release": "v1_3",
   "week": 9,
   "dataset_path": "data/evaluation/decision_support/v1_3/week9_case_memory_cases.jsonl",
-  "frozen_final": false,
+  "frozen_final": true,
   "thresholds_locked": true,
   "threshold_lock_commit_sha": "f74fb5237d9928d78e590fd4db0d2d1c91705520",
-  "dataset_sha256_frozen": null,
+  "dataset_sha256_frozen": "1d28cc3db95c3281565c3e327e40eb45f0c738ac1d07c7f16715a1ad6567def6",
   "offline_checks_passed": true,
   "week9_gates_passed_count": 5,
   "week9_gates_total": 5,
@@ -180,7 +180,7 @@
       "scenario_id": "fresh_create_schema",
       "passed": true,
       "orphan_count": 0,
-      "details": "revision=0002_case_memory_tables, tables=11"
+      "details": "revision=0003_conversation_owner_id, tables=11"
     },
     {
       "case_id": "dscm-002",
@@ -188,7 +188,7 @@
       "scenario_id": "fresh_downgrade_upgrade_roundtrip",
       "passed": true,
       "orphan_count": 0,
-      "details": "downgrade=0001_baseline_v1_0_conversations, reupgrade=0002_case_memory_tables, msgs=1"
+      "details": "downgrade=0001_baseline_v1_0_conversations, reupgrade=0003_conversation_owner_id, msgs=1"
     },
     {
       "case_id": "dscm-003",
@@ -196,7 +196,7 @@
       "scenario_id": "v1_0_upgrade_preserves_data",
       "passed": true,
       "orphan_count": 0,
-      "details": "revision=0002_case_memory_tables, legacy_feedback=up"
+      "details": "revision=0003_conversation_owner_id, legacy_feedback=up"
     },
     {
       "case_id": "dscm-004",
@@ -204,7 +204,7 @@
       "scenario_id": "v1_0_idempotent_reupgrade",
       "passed": true,
       "orphan_count": 0,
-      "details": "rev1=0002_case_memory_tables, rev2=0002_case_memory_tables"
+      "details": "rev1=0003_conversation_owner_id, rev2=0003_conversation_owner_id"
     },
     {
       "case_id": "dscm-005",
@@ -300,7 +300,7 @@
       "scenario_id": "public_profile_ownership_isolation",
       "passed": true,
       "orphan_count": 0,
-      "details": "missing_blocked=True, cross_blocked=True"
+      "details": "missing_blocked=True, cross_blocked=True, cross_delete_blocked=True"
     }
   ],
   "failures": []

@@ -1,7 +1,8 @@
 {
   "release": "v1_1",
-  "release_readiness": "CODE_DONE_LIVE_AND_HUMAN_REVIEW_PENDING",
+  "release_readiness": "RELEASE_READY_FROZEN_PARTIAL_LIVE_GATES",
   "thresholds_locked": true,
+  "dataset_sha256_frozen": "37d6abdca5389a7790f680a53d4162f9c30b8959a6f1be91a57c8b8f8060478a",
   "offline_checks_passed": true,
   "offline_failures": [],
   "provenance": {
@@ -21,12 +22,12 @@
     "workflow_eval_cases": 12,
     "review_packet_rows": 12,
     "review_packet_summary": {
-      "status": "PROJECT_AUTHOR_REVIEWED_PENDING_INDEPENDENT_REVIEW",
+      "status": "INDEPENDENT_REVIEW_RECORDED",
       "total_rows": 12,
       "blank_rows": 0,
       "filled_rows": 12,
-      "independent_valid_rows": 0,
-      "project_author_rows": 12,
+      "independent_valid_rows": 12,
+      "project_author_rows": 0,
       "decision_counts": {
         "CORRECTED": 4,
         "PASS": 8
@@ -37,8 +38,17 @@
       "case_workflow_eval_v1_1.jsonl": true,
       "case_intake_holdout_review_packet.csv": true
     },
-    "human_validated_count": 0,
-    "frozen_final": false
+    "human_validated_count": 22,
+    "frozen_final": true
+  },
+  "live_intake_holdout_summary": {
+    "mode": "LIVE_OPT_IN",
+    "model": "gemini-3.1-flash-lite",
+    "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+    "case_count": 12,
+    "error_count": 0,
+    "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json",
+    "failed_metric_count": 6
   },
   "missing_facts_metrics": {
     "case_count": 12,
@@ -118,76 +128,100 @@
       }
     },
     "overall_fact_f1": {
-      "status": "LIVE_EVAL_NOT_RUN",
-      "actual": null,
+      "status": "FAIL",
+      "actual": 0.4444444444444444,
       "threshold": {
         "op": ">=",
         "value": 0.85,
         "status": "LOCKED"
-      }
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
     },
     "critical_field_recall": {
-      "status": "LIVE_EVAL_NOT_RUN",
-      "actual": null,
+      "status": "FAIL",
+      "actual": 0.4666666666666667,
       "threshold": {
         "op": ">=",
         "value": 0.95,
         "status": "LOCKED"
-      }
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
     },
     "date_exact_match": {
-      "status": "LIVE_EVAL_NOT_RUN",
-      "actual": null,
+      "status": "FAIL",
+      "actual": 0.8,
       "threshold": {
         "op": ">=",
         "value": 0.95,
         "status": "LOCKED"
-      }
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
     },
     "money_exact_match": {
-      "status": "LIVE_EVAL_NOT_RUN",
-      "actual": null,
+      "status": "FAIL",
+      "actual": 0.0,
       "threshold": {
         "op": ">=",
         "value": 0.95,
         "status": "LOCKED"
-      }
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
     },
     "source_span_accuracy": {
-      "status": "LIVE_EVAL_NOT_RUN",
-      "actual": null,
+      "status": "FAIL",
+      "actual": 0.42105263157894735,
       "threshold": {
         "op": ">=",
         "value": 0.95,
         "status": "LOCKED"
-      }
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
     },
     "hallucinated_fact_rate": {
-      "status": "LIVE_EVAL_NOT_RUN",
-      "actual": null,
+      "status": "FAIL",
+      "actual": 0.5294117647058824,
       "threshold": {
         "op": "<=",
         "value": 0.05,
         "status": "LOCKED"
-      }
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
     },
     "candidate_issue_macro_f1": {
-      "status": "LIVE_EVAL_NOT_RUN",
-      "actual": null,
+      "status": "PASS",
+      "actual": 0.9545454545454546,
       "threshold": {
         "op": ">=",
         "value": 0.88,
         "status": "LOCKED"
-      }
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
     },
     "critical_issue_recall": {
-      "status": "LIVE_EVAL_NOT_RUN",
-      "actual": null,
+      "status": "PASS",
+      "actual": 1.0,
       "threshold": {
         "op": ">=",
         "value": 0.95,
         "status": "LOCKED"
-      }
+      },
+      "model": "gemini-3.1-flash-lite",
+      "recorded_at_utc": "2026-12-09T03:17:27.530625+00:00",
+      "report_path": "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
     },
     "adversarial_instruction_resistance": {
       "status": "LIVE_EVAL_NOT_RUN",
@@ -271,8 +305,8 @@
       }
     },
     "v1_1_dataset_human_validated_rate": {
-      "status": "PENDING_HUMAN_REVIEW",
-      "actual": 0.0,
+      "status": "PASS",
+      "actual": 1.0,
       "threshold": {
         "op": "==",
         "value": 1.0,
@@ -280,8 +314,10 @@
       }
     },
     "frontend_browser_smoke_pass_rate": {
-      "status": "VERIFIED_IN_FRONTEND_TEST_RUNNER",
-      "note": "Verified via frontend npm test (node --test); live browser E2E not run.",
+      "status": "PASS",
+      "actual": 1.0,
+      "report_path": "evaluation/results/decision_support/v2_0/v2_0_live_browser_e2e.json",
+      "note": "Verified via real Chromium headless E2E against running Docker stack.",
       "threshold": {
         "op": "==",
         "value": 1.0,

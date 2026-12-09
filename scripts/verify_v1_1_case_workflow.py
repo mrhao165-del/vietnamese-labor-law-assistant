@@ -247,6 +247,36 @@ def verify_v1_1_offline(root: Path) -> tuple[dict[str, Any], int]:
     review_summary, review_errors = _verify_review_packet(
         v1_1_dir / "case_intake_holdout_review_packet.csv"
     )
+    dev_review_path = v1_1_dir / "case_intake_dev_review_packet.csv"
+    dev_review_ok = True
+    if dev_review_path.is_file():
+        dev_review_summary, dev_review_errors = _verify_review_packet(dev_review_path)
+        if dev_review_errors:
+            review_errors.extend(dev_review_errors)
+        dev_counts = dev_review_summary.get("decision_counts") or {}
+        dev_review_ok = (
+            dev_review_summary.get("status") == "INDEPENDENT_REVIEW_RECORDED"
+            and int(dev_counts.get("NEEDS_DISCUSSION", 0)) == 0
+            and int(dev_counts.get("REJECTED", 0)) == 0
+        )
+
+    live_intake_path = (
+        root / "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+    )
+    live_intake_doc: dict[str, Any] | None = (
+        json.loads(live_intake_path.read_text(encoding="utf-8"))
+        if live_intake_path.is_file()
+        else None
+    )
+    live_intake_metrics: dict[str, Any] = (
+        dict(live_intake_doc.get("metrics") or {}) if live_intake_doc else {}
+    )
+
+    browser_e2e_path = root / "evaluation/results/decision_support/v2_0/v2_0_live_browser_e2e.json"
+    browser_e2e_ok = bool(
+        browser_e2e_path.is_file()
+        and json.loads(browser_e2e_path.read_text(encoding="utf-8")).get("all_passed") is True
+    )
 
     mf_run = run_missing_facts_evaluation([rec.to_missing_fact_case() for rec in workflow_records])
     ri_run = run_refined_issues_evaluation(
@@ -283,6 +313,25 @@ def verify_v1_1_offline(root: Path) -> tuple[dict[str, Any], int]:
     if review_errors:
         offline_failures.append("review_packet_invalid")
 
+    holdout_counts = review_summary.get("decision_counts") or {}
+    independent_ok = (
+        not review_errors
+        and dev_review_ok
+        and review_summary.get("status") == "INDEPENDENT_REVIEW_RECORDED"
+        and int(holdout_counts.get("NEEDS_DISCUSSION", 0)) == 0
+        and int(holdout_counts.get("REJECTED", 0)) == 0
+    )
+    validated_rate = sum(c.human_validated for c in (*dev_cases, *holdout_cases)) / (
+        len(dev_cases) + len(holdout_cases)
+    )
+    v1_1_frozen = (
+        bool(draft_meta.get("frozen_final"))
+        and v1_1_release["signoff"].get("dataset_sha256") is not None
+        and independent_ok
+        and validated_rate == 1.0
+    )
+    live_intake_failed_metrics = 0
+
     for name, spec in threshold_metrics.items():
         if name in offline_actuals:
             actual = offline_actuals[name]
@@ -295,19 +344,46 @@ def verify_v1_1_offline(root: Path) -> tuple[dict[str, Any], int]:
             if not passed:
                 offline_failures.append(name)
         elif name == "v1_1_dataset_human_validated_rate":
-            validated_rate = sum(c.human_validated for c in (*dev_cases, *holdout_cases)) / (
-                len(dev_cases) + len(holdout_cases)
-            )
             gate_results[name] = {
-                "status": "PENDING_HUMAN_REVIEW",
+                "status": "PASS"
+                if (validated_rate == 1.0 and independent_ok)
+                else "PENDING_HUMAN_REVIEW",
                 "actual": validated_rate,
                 "threshold": spec,
             }
         elif name == "frontend_browser_smoke_pass_rate":
+            if browser_e2e_ok:
+                gate_results[name] = {
+                    "status": "PASS",
+                    "actual": 1.0,
+                    "report_path": (
+                        "evaluation/results/decision_support/v2_0/v2_0_live_browser_e2e.json"
+                    ),
+                    "note": "Verified via real Chromium headless E2E against running Docker stack.",
+                    "threshold": spec,
+                }
+            else:
+                gate_results[name] = {
+                    "status": "VERIFIED_IN_FRONTEND_TEST_RUNNER",
+                    "note": (
+                        "Verified via frontend npm test (node --test); live browser E2E not run."
+                    ),
+                    "threshold": spec,
+                }
+        elif name in live_intake_metrics and live_intake_doc is not None:
+            actual = live_intake_metrics[name]
+            passed = actual is not None and _compare_threshold(actual, spec["op"], spec["value"])
+            if not passed:
+                live_intake_failed_metrics += 1
             gate_results[name] = {
-                "status": "VERIFIED_IN_FRONTEND_TEST_RUNNER",
-                "note": "Verified via frontend npm test (node --test); live browser E2E not run.",
+                "status": "PASS" if passed else "FAIL",
+                "actual": actual,
                 "threshold": spec,
+                "model": live_intake_doc.get("model"),
+                "recorded_at_utc": live_intake_doc.get("recorded_at_utc"),
+                "report_path": (
+                    "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+                ),
             }
         else:
             gate_results[name] = {
@@ -316,10 +392,20 @@ def verify_v1_1_offline(root: Path) -> tuple[dict[str, Any], int]:
                 "threshold": spec,
             }
 
+    if offline_failures:
+        release_readiness = "OFFLINE_GATES_FAILED"
+    elif v1_1_frozen and live_intake_failed_metrics > 0:
+        release_readiness = "RELEASE_READY_FROZEN_PARTIAL_LIVE_GATES"
+    elif v1_1_frozen:
+        release_readiness = "RELEASE_READY_FROZEN"
+    else:
+        release_readiness = "CODE_DONE_LIVE_AND_HUMAN_REVIEW_PENDING"
+
     payload: dict[str, Any] = {
         "release": "v1_1",
-        "release_readiness": "CODE_DONE_LIVE_AND_HUMAN_REVIEW_PENDING",
+        "release_readiness": release_readiness,
         "thresholds_locked": bool(v1_1_release["signoff"]["locked"]),
+        "dataset_sha256_frozen": v1_1_release["signoff"].get("dataset_sha256"),
         "offline_checks_passed": not offline_failures,
         "offline_failures": offline_failures,
         "provenance": provenance.model_dump(mode="json"),
@@ -333,6 +419,21 @@ def verify_v1_1_offline(root: Path) -> tuple[dict[str, Any], int]:
             "human_validated_count": sum(c.human_validated for c in (*dev_cases, *holdout_cases)),
             "frozen_final": bool(draft_meta["frozen_final"]),
         },
+        "live_intake_holdout_summary": (
+            {
+                "mode": live_intake_doc.get("mode"),
+                "model": live_intake_doc.get("model"),
+                "recorded_at_utc": live_intake_doc.get("recorded_at_utc"),
+                "case_count": live_intake_doc.get("case_count"),
+                "error_count": live_intake_doc.get("error_count"),
+                "report_path": (
+                    "evaluation/results/decision_support/v1_1/v1_1_live_intake_holdout.json"
+                ),
+                "failed_metric_count": live_intake_failed_metrics,
+            }
+            if live_intake_doc is not None
+            else None
+        ),
         "missing_facts_metrics": mf_run.metrics.model_dump(mode="json"),
         "refined_issues_metrics": ri_run.metrics.model_dump(mode="json"),
         "case_graph_offline_checks": {

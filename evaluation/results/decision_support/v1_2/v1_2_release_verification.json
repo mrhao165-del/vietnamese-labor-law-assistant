@@ -1,9 +1,10 @@
 {
   "release": "v1_2",
-  "release_readiness": "OFFLINE_AND_LIVE_GATES_PASS_HUMAN_REVIEW_PENDING",
+  "release_readiness": "RELEASE_READY_FROZEN",
   "thresholds_locked": true,
   "threshold_lock_commit_sha": "6891d0935aff0fc09183a0b2654d8197d8e5baa3",
-  "dataset_sha256_frozen": null,
+  "frozen_final": true,
+  "dataset_sha256_frozen": "cc7a058da5570df773f5540d0aca64488256312029e04a08bd079d07d0382b2f",
   "offline_gates_passed_count": 18,
   "offline_gates_total": 18,
   "offline_checks_passed": true,

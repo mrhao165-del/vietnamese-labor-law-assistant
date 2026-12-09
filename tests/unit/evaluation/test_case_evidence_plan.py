@@ -68,7 +68,7 @@ def test_zero_denominator_returns_none_not_perfect() -> None:
 def test_week5_draft_dataset_passes_all_cases_and_locked_targets() -> None:
     cases = load_evidence_plan_eval_cases(W5_DATASET)
     assert len(cases) == 12
-    assert all(case.frozen_final is False for case in cases)
+    assert all(case.frozen_final is True for case in cases)
 
     run = evaluate_evidence_plans(cases, latencies_ms=[120.0, 180.0, 240.0])
     assert run.mismatched_case_ids == ()
@@ -157,4 +157,4 @@ def test_verify_v1_2_script_fails_closed_when_benchmark_missing(tmp_path: Path) 
     assert report["offline_checks_passed"] is False
     assert "benchmark_file_not_found" in report["offline_failures"]
     assert report["week5_readiness"] == "OFFLINE_GATES_FAILED"
-    assert report["dataset_summary"]["frozen_final"] is False
+    assert report["dataset_summary"]["frozen_final"] is True

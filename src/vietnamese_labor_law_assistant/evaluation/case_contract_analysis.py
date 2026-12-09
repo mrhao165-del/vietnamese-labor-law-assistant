@@ -73,6 +73,7 @@ class Week12ContractCalcEvalCase(_StrictWeek12EvalModel):
     ) = None
     calculator_input: dict[str, Any] = Field(default_factory=dict)
     expected_calc_fields: dict[str, Any] = Field(default_factory=dict)
+    expected_assumption_substrings: tuple[str, ...] = ()
     frozen_final: bool = False
     description_vi: str = Field(min_length=1, max_length=600)
 
@@ -379,6 +380,15 @@ async def evaluate_contract_calculator_cases_async(
                 errs.extend(
                     f"mcp.{msg}" for msg in _check_fields_match(mcp_dump, case.expected_calc_fields)
                 )
+                domain_assumptions = " ".join(
+                    str(x) for x in (domain_dump.get("assumptions") or ())
+                )
+                mcp_assumptions = " ".join(str(x) for x in (mcp_dump.get("assumptions") or ()))
+                for sub in case.expected_assumption_substrings:
+                    if sub not in domain_assumptions:
+                        errs.append(f"domain.assumptions missing substring {sub!r}")
+                    if sub not in mcp_assumptions:
+                        errs.append(f"mcp.assumptions missing substring {sub!r}")
                 passed = len(errs) == 0
                 detail = "; ".join(errs)
             elif case.probe_kind == "MCP_ERROR_CONTRACT":

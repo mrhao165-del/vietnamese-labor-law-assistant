@@ -2,10 +2,10 @@
   "release": "v2_0",
   "week": 13,
   "dataset_path": "data/evaluation/decision_support/v2_0/week13_corpus_identity_cases.jsonl",
-  "frozen_final": false,
+  "frozen_final": true,
   "thresholds_locked": true,
   "threshold_lock_commit_sha": "968c96badf2c787d0fa72ff7a1fba5e32fe4ef36",
-  "dataset_sha256_frozen": null,
+  "dataset_sha256_frozen": "31580f4a007f28fcda85f7fa417f9d9afaac202827af9d630e491ec9545c1cc5",
   "offline_checks_passed": true,
   "week13_gates_passed_count": 3,
   "week13_gates_total": 3,
@@ -174,7 +174,7 @@
       "v1_snapshot_intact": true,
       "collision_count": 0,
       "unreviewed_leaks": 0,
-      "detail": "AI_REVIEWER_PROHIBITED"
+      "detail": "AI_REVIEWER_PROHIBITED, non_independent_blocked=True"
     },
     {
       "case_id": "v2id-014",

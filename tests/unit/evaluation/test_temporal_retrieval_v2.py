@@ -14,7 +14,7 @@ def test_week14_temporal_retrieval_40_cases_pass_all_5_locked_gates() -> None:
     root = Path(__file__).resolve().parents[3]
     cases = load_week14_cases(root / DEFAULT_WEEK14_DATASET_PATH)
     assert len(cases) == 40
-    assert all(not c.frozen_final for c in cases)
+    assert all(c.frozen_final for c in cases)
 
     report, exit_code = evaluate_week14_cases(
         cases,

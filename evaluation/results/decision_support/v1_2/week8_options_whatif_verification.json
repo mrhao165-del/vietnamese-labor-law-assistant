@@ -16,7 +16,7 @@
   "dataset_summary": {
     "dataset_path": "data/evaluation/decision_support/v1_2/week8_options_whatif_cases.jsonl",
     "case_count": 28,
-    "frozen_final": false,
+    "frozen_final": true,
     "mismatched_case_ids": []
   },
   "options_whatif_metrics": {

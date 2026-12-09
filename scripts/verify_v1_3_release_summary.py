@@ -86,6 +86,58 @@ def build_v1_3_release_summary(root: Path) -> tuple[dict[str, Any], int]:
         int((doc.get("metrics") or {}).get("passed_cases") or 0) for doc in week_reports.values()
     )
 
+    from vietnamese_labor_law_assistant.evaluation.v2_0_review_packets import (
+        summarize_v2_0_review_packet,
+    )
+
+    review_packet_path = root / "evaluation/review/v1_3_independent_review_packet.csv"
+    review_summary: dict[str, Any] | None = (
+        summarize_v2_0_review_packet(review_packet_path) if review_packet_path.is_file() else None
+    )
+    independent_review_done = (
+        review_summary is not None
+        and review_summary.get("status") == "INDEPENDENT_REVIEW_RECORDED"
+        and review_summary.get("independent_valid_rows") == review_summary.get("total_rows")
+        and int((review_summary.get("decision_counts") or {}).get("NEEDS_DISCUSSION", 0)) == 0
+        and int((review_summary.get("decision_counts") or {}).get("REJECTED", 0)) == 0
+    )
+
+    docker_e2e_path = (
+        root / "evaluation/results/decision_support/v2_0/v2_0_live_docker_e2e_smoke.json"
+    )
+    browser_e2e_path = root / "evaluation/results/decision_support/v2_0/v2_0_live_browser_e2e.json"
+    docker_doc = (
+        json.loads(docker_e2e_path.read_text(encoding="utf-8")) if docker_e2e_path.is_file() else {}
+    )
+    docker_e2e_ok = bool(
+        docker_doc.get("all_passed") is True
+        or (docker_doc.get("summary") or {}).get("all_passed") is True
+    )
+    browser_doc = (
+        json.loads(browser_e2e_path.read_text(encoding="utf-8"))
+        if browser_e2e_path.is_file()
+        else {}
+    )
+    browser_e2e_ok = bool(
+        browser_doc.get("all_passed") is True
+        or (browser_doc.get("summary") or {}).get("all_passed") is True
+    )
+
+    pending_external: list[str] = []
+    if not (
+        independent_review_done
+        and dataset_frozen
+        and v1_3["signoff"].get("dataset_sha256") is not None
+    ):
+        pending_external.append(
+            "Independent human legal review of all 102 draft v1.3 cases "
+            "before freezing dataset_sha256"
+        )
+    if not (docker_e2e_ok and browser_e2e_ok):
+        pending_external.append(
+            "Live browser E2E smoke test on running Docker CPU stack (frontend + API + SQLite)"
+        )
+
     summary = {
         "release": "v1_3",
         "release_readiness": release_readiness,
@@ -99,6 +151,11 @@ def build_v1_3_release_summary(root: Path) -> tuple[dict[str, Any], int]:
         "offline_failures": offline_failures,
         "draft_cases_total": total_draft_cases,
         "draft_cases_passed": passed_draft_cases,
+        "independent_human_review": review_summary,
+        "live_e2e_smoke": {
+            "docker_e2e_all_passed": docker_e2e_ok,
+            "browser_e2e_all_passed": browser_e2e_ok,
+        },
         "deployment_profiles": {
             "local": {
                 "status": "SUPPORTED_OFFLINE_AND_LOCAL_UI",
@@ -118,13 +175,7 @@ def build_v1_3_release_summary(root: Path) -> tuple[dict[str, Any], int]:
                 ),
             },
         },
-        "pending_external_verification": [
-            (
-                "Independent human legal review of all 102 draft v1.3 cases "
-                "before freezing dataset_sha256"
-            ),
-            "Live browser E2E smoke test on running Docker CPU stack (frontend + API + SQLite)",
-        ],
+        "pending_external_verification": pending_external,
         "source_reports": {f"week{w}": path for w, path in _WEEK_REPORT_FILES.items()},
         "threshold_gate_status": combined_gates,
     }

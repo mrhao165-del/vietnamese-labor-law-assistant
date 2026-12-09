@@ -1144,13 +1144,39 @@ class AgentService:
 
         if not explicit_articles or output.requires_clarification:
             return output
+        planned_articles: set[int] = set()
+        for call in output.tool_plan:
+            if call.tool_name in {ToolName.GET_ARTICLE, ToolName.GET_CLAUSE}:
+                article_arg = call.arguments.get("article_number")
+                if isinstance(article_arg, int) and not isinstance(article_arg, bool):
+                    planned_articles.add(article_arg)
+        missing_explicit_articles = [
+            num for num in explicit_articles if num not in planned_articles
+        ]
         replace_search = output.intent is AgentIntent.RETRIEVAL_AND_CALCULATOR and any(
             call.tool_name is ToolName.SEARCH_LABOR_LAW for call in output.tool_plan
         )
-        if output.intent is not AgentIntent.OUT_OF_SCOPE and not replace_search:
+        replace_mismatched_combined = (
+            output.intent is AgentIntent.RETRIEVAL_AND_CALCULATOR
+            and bool(missing_explicit_articles)
+        )
+        if (
+            output.intent is not AgentIntent.OUT_OF_SCOPE
+            and not replace_search
+            and not replace_mismatched_combined
+        ):
             return output
+        drop_tools = (
+            {ToolName.SEARCH_LABOR_LAW, ToolName.GET_ARTICLE, ToolName.GET_CLAUSE}
+            if replace_mismatched_combined
+            else {ToolName.SEARCH_LABOR_LAW}
+        )
         retained = [
-            call for call in output.tool_plan if call.tool_name is not ToolName.SEARCH_LABOR_LAW
+            call.model_copy(update={"sequence": idx})
+            for idx, call in enumerate(
+                (call for call in output.tool_plan if call.tool_name not in drop_tools),
+                start=1,
+            )
         ]
         for article_number in explicit_articles:
             retained.append(
@@ -1162,9 +1188,13 @@ class AgentService:
                     purpose="retrieve explicitly requested legal article",
                 )
             )
+        calculator_tools = {
+            ToolName.CALCULATE_NOTICE_PERIOD,
+            ToolName.CALCULATE_CONTRACT_DURATION,
+        }
         intent = (
             AgentIntent.RETRIEVAL_AND_CALCULATOR
-            if any(call.tool_name is ToolName.CALCULATE_NOTICE_PERIOD for call in retained)
+            if any(call.tool_name in calculator_tools for call in retained)
             else AgentIntent.RETRIEVAL_ONLY
         )
         data = output.model_dump(mode="python")

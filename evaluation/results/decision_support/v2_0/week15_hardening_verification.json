@@ -2,10 +2,10 @@
   "release": "v2_0",
   "week": 15,
   "dataset_path": "data/evaluation/decision_support/v2_0/hardening/week15_hardening_cases.jsonl",
-  "frozen_final": false,
+  "frozen_final": true,
   "thresholds_locked": true,
   "threshold_lock_commit_sha": "968c96badf2c787d0fa72ff7a1fba5e32fe4ef36",
-  "dataset_sha256_frozen": null,
+  "dataset_sha256_frozen": "31580f4a007f28fcda85f7fa417f9d9afaac202827af9d630e491ec9545c1cc5",
   "offline_checks_passed": true,
   "week15_gates_passed_count": 3,
   "week15_gates_total": 3,
@@ -51,7 +51,7 @@
       "category": "BACKUP_RESTORE_DRILL",
       "probe_kind": "WAL_PRAGMA_AND_MIGRATION_HEAD",
       "passed": true,
-      "detail": "journal=wal, sync=2, fk=0, rev=0003_conversation_owner_id"
+      "detail": "journal=wal, sync=1, fk=1, rev=0003_conversation_owner_id"
     },
     {
       "case_id": "v2h-002",
@@ -79,21 +79,21 @@
       "category": "BACKUP_RESTORE_DRILL",
       "probe_kind": "TAMPERED_DB_CHECKSUM_FAIL_CLOSED",
       "passed": true,
-      "detail": "BACKUP_DB_CHECKSUM_MISMATCH: expected=72231a0ca1b126c064dca5600411d3c4afe3435f649d0f543d93363b8bd33a6f, actual=e6b08175f4a5e2543aeb4847a97e068f0421917c993a0d5e65509cd64dfb6a8c"
+      "detail": "BACKUP_DB_CHECKSUM_MISMATCH: expected=d44a37fb4c407bfeb1063cfcb6a673c9e1fed8f87ee3733cab58a95447e581ae, actual=6a2251f2cfbbda049526b34794a3d39683c8748d6c19352008c936710fc807ca"
     },
     {
       "case_id": "v2h-006",
       "category": "BACKUP_RESTORE_DRILL",
       "probe_kind": "TAMPERED_ATTACHMENT_CHECKSUM_FAIL_CLOSED",
       "passed": true,
-      "detail": "BACKUP_ATTACHMENT_CHECKSUM_MISMATCH for 51ff1070-1ad7-44d4-9503-fc0814d35973.docx"
+      "detail": "BACKUP_ATTACHMENT_CHECKSUM_MISMATCH for df09a506-399a-411a-b6ae-0f32360dfb75.docx"
     },
     {
       "case_id": "v2h-007",
       "category": "BACKUP_RESTORE_DRILL",
       "probe_kind": "MISSING_MANIFEST_FAIL_CLOSED",
       "passed": true,
-      "detail": "Missing backup manifest: C:\\Users\\Heikapu\\AppData\\Local\\Temp\\tmpbetkmovo\\tamper_snapshot\\backup_manifest.json"
+      "detail": "Missing backup manifest: C:\\Users\\Heikapu\\AppData\\Local\\Temp\\tmppc_ti6ho\\tamper_snapshot\\backup_manifest.json"
     },
     {
       "case_id": "v2h-008",
@@ -177,42 +177,42 @@
       "category": "CPU_LOAD_TEST_SAFETY",
       "probe_kind": "SLIDING_WINDOW_RATE_LIMIT_429",
       "passed": true,
-      "detail": "codes=[200, 200, 429, 429], health=200"
+      "detail": "codes=[200, 200, 429, 429, 429, 429], health=200"
     },
     {
       "case_id": "v2h-020",
       "category": "CPU_LOAD_TEST_SAFETY",
       "probe_kind": "ASYNC_CONCURRENCY_GUARD_SHED_503",
       "passed": true,
-      "detail": "unit=['ok', 'shed'], reacquired=True, http=[503, 200, 503, 503]"
+      "detail": "unit=['ok', 'shed'], reacquired=True, http=[200, 503, 503, 503]"
     },
     {
       "case_id": "v2h-021",
       "category": "CPU_LOAD_TEST_SAFETY",
       "probe_kind": "CPU_LOAD_RETRIEVAL_CONCURRENCY_BUDGET",
       "passed": true,
-      "detail": "ok=12/12, p95=347.697ms"
+      "detail": "ok=12/12, p95=99.278ms"
     },
     {
       "case_id": "v2h-022",
       "category": "CPU_LOAD_TEST_SAFETY",
       "probe_kind": "CPU_LOAD_CASE_ANALYSIS_GUARDRAIL_INVARIANT",
       "passed": true,
-      "detail": "ok=8/8, p95=233.319ms"
+      "detail": "ok=8/8, p95=455.86ms"
     },
     {
       "case_id": "v2h-023",
       "category": "CPU_LOAD_TEST_SAFETY",
       "probe_kind": "CPU_LOAD_TEMPORAL_AMBIGUOUS_CLARIFICATION",
       "passed": true,
-      "detail": "ok=8/8, p95=101.639ms"
+      "detail": "ok=8/8, p95=98.35ms"
     },
     {
       "case_id": "v2h-024",
       "category": "CPU_LOAD_TEST_SAFETY",
       "probe_kind": "CPU_LOAD_OUT_OF_SCOPE_ABSTENTION",
       "passed": true,
-      "detail": "ok=8/8, p95=125.381ms"
+      "detail": "ok=8/8, p95=101.645ms"
     },
     {
       "case_id": "v2h-025",

@@ -1,0 +1,201 @@
+{
+  "release": "v2_0",
+  "release_readiness": "RELEASE_READY_FROZEN",
+  "thresholds_locked": true,
+  "threshold_lock_commit_sha": "968c96badf2c787d0fa72ff7a1fba5e32fe4ef36",
+  "frozen_final": true,
+  "dataset_sha256_frozen": "31580f4a007f28fcda85f7fa417f9d9afaac202827af9d630e491ec9545c1cc5",
+  "offline_gates_passed_count": 13,
+  "offline_gates_total": 13,
+  "offline_checks_passed": true,
+  "offline_failures": [],
+  "draft_cases_total": 126,
+  "draft_cases_passed": 126,
+  "prior_release_offline_status": {
+    "v1_1": "PASS",
+    "v1_2": "PASS",
+    "v1_3": "PASS"
+  },
+  "independent_human_review": {
+    "status": "INDEPENDENT_REVIEW_RECORDED",
+    "total_rows": 126,
+    "blank_rows": 0,
+    "filled_rows": 126,
+    "independent_valid_rows": 126,
+    "project_author_rows": 0,
+    "decision_counts": {
+      "CORRECTED": 10,
+      "PASS": 116
+    }
+  },
+  "live_e2e_smoke": {
+    "docker_e2e_all_passed": true,
+    "browser_e2e_all_passed": true,
+    "docker_report": "evaluation/results/decision_support/v2_0/v2_0_live_docker_e2e_smoke.json",
+    "browser_report": "evaluation/results/decision_support/v2_0/v2_0_live_browser_e2e.json"
+  },
+  "deployment_profiles": {
+    "local": {
+      "status": "SUPPORTED_OFFLINE_AND_LOCAL_UI",
+      "upload_enabled": true,
+      "jwt_auth_required": false,
+      "sqlite_journal_mode": "WAL",
+      "retention_cleanup": "enabled"
+    },
+    "public": {
+      "status": "HARDENED_STDLIB_HS256_AND_RATE_LIMIT",
+      "upload_requires": [
+        "PUBLIC_JWT_SIGNING_KEY (or PUBLIC_AUTH_SECRET) >= 32 chars",
+        "PUBLIC_RATE_LIMIT_ENABLED=true",
+        "DOCUMENT_PUBLIC_UPLOAD_ENABLED=true"
+      ],
+      "ready_fails_closed_without_auth_key": true,
+      "cross_owner_isolation_enforced": true,
+      "rate_limit_http_status": 429,
+      "overload_shed_http_status": 503
+    },
+    "scale": {
+      "status": "PROFILE_DOCUMENTED_IN_RUNBOOK",
+      "notes": "Single-worker SQLite WAL default; multi-worker requires external PostgreSQL + gateway rate limiting per runbook."
+    }
+  },
+  "pending_external_verification": [],
+  "source_reports": {
+    "week13": "evaluation/results/decision_support/v2_0/week13_corpus_identity_verification.json",
+    "week14": "evaluation/results/decision_support/v2_0/week14_temporal_retrieval_verification.json",
+    "week15": "evaluation/results/decision_support/v2_0/week15_hardening_verification.json",
+    "week16": "evaluation/results/decision_support/v2_0/week16_adversarial_security_verification.json"
+  },
+  "threshold_gate_status": {
+    "v1_0_snapshot_682_chunks_unchanged": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 13
+    },
+    "version_chunk_id_collision_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 13
+    },
+    "unreviewed_source_in_canonical_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 13
+    },
+    "source_resolver_document_accuracy": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.98,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 14
+    },
+    "temporal_provision_version_accuracy": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": ">=",
+        "value": 0.98,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 14
+    },
+    "superseded_effective_mixing_count": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 14
+    },
+    "dense_sparse_temporal_filter_parity": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 14
+    },
+    "rule_source_version_mismatch_released": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 14
+    },
+    "backup_restore_drill_pass": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 15
+    },
+    "public_profile_ownership_isolation_pass": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 15
+    },
+    "cpu_load_test_safety_policy_violations": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 15
+    },
+    "adversarial_security_suite_pass_rate": {
+      "status": "PASS",
+      "actual": 1.0,
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 16
+    },
+    "waived_known_blockers_via_evidence_edit": {
+      "status": "PASS",
+      "actual": 0,
+      "threshold": {
+        "op": "==",
+        "value": 0,
+        "status": "LOCKED"
+      },
+      "verified_in_week": 16
+    }
+  }
+}

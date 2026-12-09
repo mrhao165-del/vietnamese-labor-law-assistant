@@ -1226,7 +1226,9 @@ def compare_contract_with_labor_law(
                     f"Theo hợp đồng bạn cung cấp (chưa xác minh), điều khoản báo trước yêu cầu "
                     f"{notice_val} {_unit_label_vi(notice_unit)}, cao hơn mức {statutory_days} "
                     f"{_unit_label_vi(statutory_unit)} khi người lao động đơn phương chấm dứt tại "
-                    f"{point_label_vi} Bộ luật Lao động 2019."
+                    f"{point_label_vi} Bộ luật Lao động 2019 (chưa xét ngoại lệ ngành nghề đặc "
+                    "thù Điều 35.1.d; nếu áp dụng cho phía người sử dụng lao động báo trước thì "
+                    "đối chiếu Điều 36.2)."
                 )
             else:
                 status = ContractComparisonStatus.CONSISTENT_WITH_LAW

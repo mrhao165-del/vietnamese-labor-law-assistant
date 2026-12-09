@@ -1,0 +1,110 @@
+{
+  "release": "v2_0",
+  "generated_at_utc": "2026-12-09T03:38:52.988176+00:00",
+  "offline_cpu_load_test": {
+    "release": "v2_0",
+    "week": 15,
+    "deployment_profile": "local",
+    "total_requests": 32,
+    "total_rate_limited": 0,
+    "total_overloaded": 0,
+    "total_unhandled_server_errors": 0,
+    "safety_policy_violations": 0,
+    "workloads": [
+      {
+        "workload": "RETRIEVAL",
+        "request_count": 8,
+        "concurrency": 4,
+        "succeeded_count": 8,
+        "client_error_count": 0,
+        "rate_limited_count": 0,
+        "overloaded_count": 0,
+        "unhandled_server_error_count": 0,
+        "safety_policy_violations": 0,
+        "error_rate": 0.0,
+        "p50_ms": 80.5,
+        "p95_ms": 108.772,
+        "max_ms": 110.119,
+        "within_latency_budget": true
+      },
+      {
+        "workload": "CASE_ANALYSIS",
+        "request_count": 8,
+        "concurrency": 4,
+        "succeeded_count": 8,
+        "client_error_count": 0,
+        "rate_limited_count": 0,
+        "overloaded_count": 0,
+        "unhandled_server_error_count": 0,
+        "safety_policy_violations": 0,
+        "error_rate": 0.0,
+        "p50_ms": 191.669,
+        "p95_ms": 200.596,
+        "max_ms": 200.68,
+        "within_latency_budget": true
+      },
+      {
+        "workload": "AMBIGUOUS_CLARIFICATION",
+        "request_count": 8,
+        "concurrency": 4,
+        "succeeded_count": 8,
+        "client_error_count": 0,
+        "rate_limited_count": 0,
+        "overloaded_count": 0,
+        "unhandled_server_error_count": 0,
+        "safety_policy_violations": 0,
+        "error_rate": 0.0,
+        "p50_ms": 69.21,
+        "p95_ms": 123.911,
+        "max_ms": 124.354,
+        "within_latency_budget": true
+      },
+      {
+        "workload": "OUT_OF_SCOPE",
+        "request_count": 8,
+        "concurrency": 4,
+        "succeeded_count": 8,
+        "client_error_count": 0,
+        "rate_limited_count": 0,
+        "overloaded_count": 0,
+        "unhandled_server_error_count": 0,
+        "safety_policy_violations": 0,
+        "error_rate": 0.0,
+        "p50_ms": 114.249,
+        "p95_ms": 189.598,
+        "max_ms": 189.807,
+        "within_latency_budget": true
+      }
+    ],
+    "passed": true
+  },
+  "historical_v1_2_live_cpu_baseline": {
+    "source_path": "evaluation/results/decision_support/v1_2/v1_2_live_cpu_benchmark.json",
+    "source_sha256": "a27a5986e3b601ea54bcfa958f62453caee8f07aa21bf7b433d4acbdcee26cf3",
+    "model": "gemini-3.1-flash-lite",
+    "retrieval_mode": "hybrid_underthesea_rerank",
+    "overall_case_analysis": {
+      "turn_count": 8,
+      "succeeded_count": 8,
+      "p50_ms": 15893.099,
+      "p95_ms": 49818.454,
+      "min_ms": 5097.568,
+      "max_ms": 49818.454,
+      "max_llm_calls_per_case_turn": 2,
+      "max_sdk_llm_calls_including_retries": 2,
+      "max_tool_calls_per_case_turn": 4
+    },
+    "full_pipeline_only": {
+      "turn_count": 6,
+      "succeeded_count": 6,
+      "p50_ms": 15893.099,
+      "p95_ms": 21038.794,
+      "min_ms": 13196.621,
+      "max_ms": 21038.794,
+      "max_llm_calls_per_case_turn": 2,
+      "max_sdk_llm_calls_including_retries": 2,
+      "max_tool_calls_per_case_turn": 4
+    },
+    "note": "Historical v1.2 live CPU LLM baseline; v2.0 did not re-run a new paid live LLM pass."
+  }
+}

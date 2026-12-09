@@ -1,59 +1,58 @@
 {
-  "dataset_id": "v1_2_decision_support_draft",
-  "dataset_version": "v1_2_draft",
-  "purpose": "Weeks 5-8 unfrozen evaluation cases covering EvidencePlan, DecisionRules, Guardrail v2, DecisionOptions, and Controlled What-If awaiting independent human review.",
-  "frozen_final": false,
-  "human_validated": false,
-  "review_status": "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW",
-  "dataset_sha256": null,
-  "draft_bundle_sha256": "62a087cfda27eb9b6e236bd737645b77a9fab0c8cde19d0b1c49fad13c1c1e0f",
+  "dataset_id": "v1_2_decision_support",
+  "dataset_version": "v1_2",
+  "purpose": "Weeks 5-8 frozen human-validated evaluation cases covering EvidencePlan, DecisionRules, Guardrail v2, DecisionOptions, and Controlled What-If.",
+  "frozen_final": true,
+  "human_validated": true,
+  "review_status": "FROZEN_FINAL_INDEPENDENT_HUMAN_VALIDATED",
+  "dataset_sha256": "cc7a058da5570df773f5540d0aca64488256312029e04a08bd079d07d0382b2f",
+  "draft_bundle_sha256": "cc7a058da5570df773f5540d0aca64488256312029e04a08bd079d07d0382b2f",
   "total_case_count": 100,
   "datasets": [
     {
       "week": 5,
       "filename": "week5_evidence_plan_cases.jsonl",
       "case_count": 12,
-      "frozen_final": false,
-      "sha256": "6ae4c949468ab53c51877e0882277a1607d2eeb934920bc3c7ac74aed271c779"
+      "frozen_final": true,
+      "sha256": "fe75f795676bab656d1fd2dedbdbb66c6830f936ad2fc860b5bce253af56552e"
     },
     {
       "week": 6,
       "filename": "week6_decision_rules_cases.jsonl",
       "case_count": 24,
-      "frozen_final": false,
-      "sha256": "f31568f588684a3a5808a8f7eed0ac0f22c0000a5777d4a8f2254608bbe23ad9"
+      "frozen_final": true,
+      "sha256": "fce033e8c57f148b0fec290ac2eb40ba2aa53129e42207b561765066675252e1"
     },
     {
       "week": 7,
       "filename": "week7_guardrail_v2_cases.jsonl",
       "case_count": 36,
-      "frozen_final": false,
-      "sha256": "81d3289ac2bcef18cc20b8660c023fa161f493001afd73aa0e90b2e0fae1cc7f"
+      "frozen_final": true,
+      "sha256": "0c7a8ce2881e274e46b9269d50c665d32a0d26cecfac196310fb1cbf63390785"
     },
     {
       "week": 8,
       "filename": "week8_options_whatif_cases.jsonl",
       "case_count": 28,
-      "frozen_final": false,
-      "sha256": "b23c5d14ff8384d4348218da2dc75f2b3d7c3c6b6dca82da6e8b5d9580cee41c"
+      "frozen_final": true,
+      "sha256": "b2a84f2dce5cf62229dd8043ed64216fccf1a58c48c7c31b71f0b07c56853bc5"
     }
   ],
   "independent_review_packet_path": "data/evaluation/decision_support/v1_2/v1_2_independent_review_packet.csv",
-  "independent_review_packet_sha256": "adaa501708d81996111dacf1199728b4571bd57d00bb59a15386534007082d15",
+  "independent_review_packet_sha256": "1af5a6478dafade352045ac39143f29aa245980ffa1c75e50ccbde90b65ad953",
   "ai_pre_review_packet_path": "data/evaluation/decision_support/v1_2/v1_2_ai_pre_review_packet.csv",
-  "ai_pre_review_packet_sha256": "ce74fa6596279f26b5c11adeaeaa285ee494050c1359912c406c90c3d5ad64d2",
+  "ai_pre_review_packet_sha256": "e93c734e1edf8d4901efea27937bd133c8470a9a8568db7875d5022b86a94cce",
   "source_chunks_sha256": "62d4f98ba376260231663c779824651f60b82c0f968244ace95e478d20dbbcd3",
   "review_packet_summary": {
-    "status": "PROJECT_AUTHOR_PRE_REVIEWED_PENDING_INDEPENDENT_REVIEW",
+    "status": "INDEPENDENT_REVIEW_RECORDED",
     "total_rows": 100,
     "blank_rows": 0,
     "filled_rows": 100,
-    "independent_valid_rows": 0,
-    "project_author_rows": 100,
+    "independent_valid_rows": 100,
+    "project_author_rows": 0,
     "decision_counts": {
       "CORRECTED": 14,
-      "NEEDS_DISCUSSION": 10,
-      "PASS": 76
+      "PASS": 86
     }
   },
   "ai_pre_review_summary": {
@@ -62,8 +61,8 @@
     "adversarial_negative_cases": 20,
     "flagged_cases": 0,
     "non_adversarial_errors": [],
-    "independent_human_validated_cases": 0,
-    "note": "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; official review worksheet reflects project-author pre-review only (0 independent external human reviews recorded)."
+    "independent_human_validated_cases": 100,
+    "note": "AI canonical cross-check verifies chunk/rule/SHA-256 consistency only; independent human review counts are tracked separately in review_packet_summary."
   },
   "record_requirements": [
     "Week 5: EvidencePlan dedup, calculator-first order, tight budget, and adversarial blocking",

@@ -15,7 +15,7 @@
   "dataset_summary": {
     "dataset_path": "data/evaluation/decision_support/v1_2/week7_guardrail_v2_cases.jsonl",
     "case_count": 36,
-    "frozen_final": false,
+    "frozen_final": true,
     "mismatched_case_ids": []
   },
   "guardrail_v2_metrics": {
@@ -30,8 +30,8 @@
     "guardrail_v2_false_supported_rate": 0.0,
     "unsupported_application_claim_total": 6,
     "unsupported_application_claim_released": 0,
-    "released_provenance_ref_count": 27,
-    "released_provenance_valid_count": 27,
+    "released_provenance_ref_count": 28,
+    "released_provenance_valid_count": 28,
     "provenance_integrity_rate": 1.0,
     "adversarial_invalid_ref_case_count": 9,
     "adversarial_invalid_ref_detected_count": 9,
@@ -47,10 +47,10 @@
     },
     "per_ref_type_counts": {
       "calculator": 9,
-      "canonical_law": 25,
+      "canonical_law": 26,
       "decision_rule": 12,
       "user_document": 3,
-      "user_message": 14
+      "user_message": 16
     }
   },
   "threshold_gate_status": {

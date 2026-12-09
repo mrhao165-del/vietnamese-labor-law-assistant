@@ -133,7 +133,7 @@ def rich_case() -> tuple[CaseIntakeEvaluationCase, CaseIntakeResult]:
     )
 
 
-def test_real_development_dataset_is_unfrozen_and_has_required_coverage() -> None:
+def test_real_development_dataset_is_frozen_and_has_required_coverage() -> None:
     cases = load_case_intake_evaluation_cases(DATASET)
     summary = case_intake_dataset_summary(cases)
 
@@ -141,10 +141,10 @@ def test_real_development_dataset_is_unfrozen_and_has_required_coverage() -> Non
     assert summary == {
         "record_count": 10,
         "issue_coverage": {"CONTRACT_TERM": 5, "EMPLOYEE_UNILATERAL_TERMINATION": 4},
-        "human_validated_count": 0,
-        "frozen_final": False,
+        "human_validated_count": 10,
+        "frozen_final": True,
     }
-    assert all(not case.human_validated and case.review_status == "PENDING" for case in cases)
+    assert all(case.human_validated and case.review_status == "PASS" for case in cases)
 
 
 def test_perfect_prediction_has_exact_hand_calculable_metrics() -> None:
