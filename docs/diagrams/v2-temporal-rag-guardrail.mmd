@@ -1,0 +1,15 @@
+flowchart LR
+    Q["Query + LegalQueryContext (as_of_date, doc_ref)"] --> RES["SourceResolver"]
+    RES -->|"ambiguous"| CL["AMBIGUOUS_DOCUMENT -> CLARIFICATION_REQUIRED"]
+    RES -->|"resolved target"| PRE["Pre-top_k / Pre-RRF Predicate [effective_from, effective_to), non-DRAFT"]
+
+    PRE --> DENSE["Dense BGE-M3 in Qdrant"]
+    PRE --> LEX["Underthesea + BM25S Lexical"]
+    DENSE --> RRF["Reciprocal Rank Fusion (Candidate k=10)"]
+    LEX --> RRF
+    RRF --> RR["BAAI/bge-reranker-v2-m3 (Top k=5, L=512, B=1)"]
+
+    RR --> CLAIMS["Typed Claims (FACT, LEGAL, CALCULATION, APPLICATION, OPTION, RECOMMENDATION)"]
+    CLAIMS --> GV2["Guardrail v2: Provenance Isolation + Anti-Stale Mixing + Semantic Support (0.35 / 0.75)"]
+    GV2 -->|"all checks pass"| PASS["SUPPORTED Response + Citations + Disclaimer"]
+    GV2 -->|"missing, stale, or conflated"| FAIL["Fail-Closed (UNSUPPORTED / INSUFFICIENT_CONTEXT)"]

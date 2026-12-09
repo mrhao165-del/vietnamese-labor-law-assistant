@@ -1,0 +1,27 @@
+flowchart LR
+    U["Browser User"] --> FE["React 18 / Vite / Tailwind SPA"]
+    FE --> NX["Nginx Static + Same-Origin Proxy"]
+    NX -->|"/api/v1/*, /ready, /health"| API["FastAPI API Layer + Security & Rate Limit"]
+
+    API --> DB[("SQLite WAL + Alembic 0003")]
+    API --> DOC["document_analysis/ (Untrusted Upload Boundary)"]
+    API --> AS["AssistantService (Mode Router)"]
+
+    AS -->|"DIRECT_QA"| AG["AgentService (Finite LangGraph)"]
+    AS -->|"CASE_ANALYSIS"| CG["CaseGraph (Finite Acyclic LangGraph)"]
+    AS -->|"OUT_OF_SCOPE"| OOS["Bounded Safe Refusal"]
+
+    AG -->|"MCP stdio child"| MCPR["MCP Server: legal_retrieval"]
+    AG -->|"MCP stdio child"| MCPC["MCP Server: legal_calculator"]
+    CG -->|"MCP stdio batch"| MCPR
+    CG -->|"MCP stdio batch"| MCPC
+
+    MCPR --> SR["SourceResolver + Temporal Filter"]
+    SR --> QD[("Qdrant Dense BGE-M3")]
+    SR --> BM["BM25S + Underthesea"]
+    MCPC --> CALC["Deterministic Rules (Art. 20/25/26/35) + RuleResolver"]
+
+    AG --> GR1["CitationGuardrailService (0.35 / 0.75)"]
+    CG --> GR2["Guardrail v2 (ClaimVerifierRegistry + Anti-Stale Gate)"]
+    GR1 --> API
+    GR2 --> API

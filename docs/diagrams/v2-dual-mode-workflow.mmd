@@ -1,0 +1,19 @@
+flowchart TD
+    IN["POST /api/v1/chat (+ optional case_id & documents)"] --> MR["Mode Router (RequestMode)"]
+
+    MR -->|"OUT_OF_SCOPE"| R_OOS["Safe Scope Refusal"]
+    MR -->|"DIRECT_QA"| D_R["Structured Router (max 3 tool calls)"]
+    D_R -->|"retrieval / calculator / combined"| D_MCP["Allowlisted MCP stdio Tools"]
+    D_R -->|"ambiguous document / over limit"| D_CL["Clarification (No Premature Answer)"]
+    D_MCP --> D_ANS["Grounded Generation + Citation Guardrail"]
+    D_ANS --> OUT["Validated ChatResponse"]
+
+    MR -->|"CASE_ANALYSIS"| C_N["normalize_input + load prior facts/documents"]
+    C_N --> C_I["case_intake (UNVERIFIED user facts)"]
+    C_I --> C_M["detect_missing_facts + DatePrecision Gate"]
+    C_M -->|"critical facts missing"| C_CL["build_clarification (Deduplicated Questions)"]
+    C_M -->|"facts sufficient"| C_REF["refine_issues -> evidence_request_skeleton"]
+    C_REF --> C_EX["execute_evidence_plan (MCP stdio)"]
+    C_EX --> C_RL["apply_case_rules (16 rules + RuleResolver)"]
+    C_RL --> C_GR["verify_case_claims (Guardrail v2 Zero-Leakage Filter)"]
+    C_GR --> OUT

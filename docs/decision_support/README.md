@@ -51,7 +51,7 @@
 ## 3. Tài liệu nền tảng hiện có trong repository
 
 - Quy tắc bắt buộc cho contributor/agent: [AGENTS.md](../../AGENTS.md)
-- Tài liệu tổng quan & cách chạy as-built: [README.md](../../README.md) và [handover.md](../../handover.md)
+- Tài liệu tổng quan & cách chạy as-built: [README.md](../../README.md)
 - Cấu trúc repository & hướng phụ thuộc: [repository_structure.md](../architecture/repository_structure.md)
 - Lịch sử tiến hóa kiến trúc v1.0: [design_evolution.md](../architecture/design_evolution.md)
 - ADR biên giới `decision_support/` (Tuần 1): [adr_decision_support_boundary.md](../architecture/adr_decision_support_boundary.md)
